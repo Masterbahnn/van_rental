@@ -41,7 +41,7 @@ class AboutScreen extends StatelessWidget {
                     'and transport groups that bring passengers and handle destinations. '
                     'The features include posted unit rents with descriptions and rates, '
                     'manages occupied, available and unavailable units, process transactions '
-                    'and handle proper documents to authorize transactions to avoid legal '
+                    'and handle proper documents (soon to be implemented) to authorize transactions to avoid legal '
                     'issues arises.',
                     textAlign: TextAlign.center,
                   ),

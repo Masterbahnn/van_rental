@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
@@ -24,7 +24,9 @@ class ApiException implements Exception {
 class DatabaseApi {
   static const _baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:3000',
+    defaultValue: kIsWeb
+        ? 'https://vanrental-van-rental.up.railway.app'
+        : 'http://10.0.2.2:3000',
   );
 
   static String get baseUrl => _baseUrl;

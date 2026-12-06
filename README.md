@@ -41,6 +41,9 @@ The API URL is the base domain only; the app adds `/api/...` to its requests.
 Use the Node API service's public HTTP domain, not the MySQL service's
 `*.proxy.rlwy.net` TCP proxy. Check the API at
 `https://your-api-domain/health` before building.
+Web builds default to the production API's HTTPS domain; override this with
+`--dart-define=API_BASE_URL=https://your-api-domain` when building for another
+environment. Android builds continue to default to the Android emulator API.
 
 Web sessions and theme preferences are stored by the browser for the current
 origin. For local development, keep using `http://localhost:7357`; changing the

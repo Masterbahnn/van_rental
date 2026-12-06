@@ -14,7 +14,7 @@ creating the units ✅
 deactivating the units ✅
 creating destinations ✅
 requesting rents w/ notif ✅
-completed rents w/ notif 
+completed rents w/ notif ✅
 - accepted ✅
 - denied ✅
 - returned ✅
@@ -22,6 +22,7 @@ completed rents w/ notif
 feedback for driver ✅
 feedback for service ✅
 account assignments ✅
+add of handling 
 proper designing
 online deployment 
 bug fixing and checking of errors 
