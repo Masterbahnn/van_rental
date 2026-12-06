@@ -59,7 +59,7 @@ class _AccountsListState extends State<AccountsList> {
               'If you have questions, please contact an administrator.',
             ].join('\n'),
           );
-          if (mounted) _showMessage('Account role updated and email sent.');
+          if (mounted) _showMessage('Account role updated; notification started.');
         } catch (error) {
           if (mounted) {
             _showMessage(

@@ -116,14 +116,14 @@ void main() {
     );
   });
 
-  test('driver status update reports failed management notification', () async {
+  test('driver status update reports failed notification queueing', () async {
     DatabaseApi.testHandler = (method, uri, body) async => {
       'updated': true,
-      'notificationSent': false,
+      'notificationQueued': false,
     };
     addTearDown(() => DatabaseApi.testHandler = null);
 
-    final notificationSent =
+    final notificationQueued =
         await RentCompleted(
           id: _rent.id,
           requestId: _rent.requestId,
@@ -133,7 +133,7 @@ void main() {
           status: 'On situation',
         );
 
-    expect(notificationSent, isFalse);
+    expect(notificationQueued, isFalse);
   });
 
   testWidgets('driver sees assigned rental details without denial controls', (

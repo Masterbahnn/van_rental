@@ -10,6 +10,7 @@ const multer = require('multer');
 const { v2: cloudinary } = require('cloudinary');
 const nodemailer = require('nodemailer');
 const { generateAccountCode } = require('./account-code');
+const { sendEmailInBackground } = require('./email_delivery');
 
 const app = express();
 app.use(cors());
@@ -805,12 +806,13 @@ app.patch('/api/rent-completed/:id/status', async (request, response, next) => {
     );
     await connection.commit();
 
-    let notificationSent = true;
+    let notificationQueued = null;
     if (
       isDriver &&
       ['On situation', 'Returned'].includes(status) &&
       previousStatus !== status
     ) {
+      notificationQueued = false;
       try {
         if (!gmailAddress || !gmailAppPassword) {
           throw new Error('Gmail notification sender is not configured.');
@@ -846,7 +848,7 @@ app.patch('/api/rent-completed/:id/status', async (request, response, next) => {
           .filter(Boolean)
           .join(' · ');
         const isReturn = status === 'Returned';
-        await transporter.sendMail({
+        sendEmailInBackground(transporter, {
           from: `Van Rental System <${gmailAddress}>`,
           to: recipients.join(','),
           subject: isReturn
@@ -858,17 +860,18 @@ app.patch('/api/rent-completed/:id/status', async (request, response, next) => {
               : `Rental ${rows[0].req_code} was marked "On situation" by ${driverName}.`,
             `Unit: ${unitDescription}`,
           ].join('\n'),
-        });
+        }, 'Unit status notification');
+        notificationQueued = true;
       } catch (error) {
         console.error(
-          'Unit situation notification failed:',
+          'Unit situation notification could not be queued:',
           error.code || error.name,
           error.message,
         );
-        notificationSent = false;
+        notificationQueued = false;
       }
     }
-    response.json({ updated: true, notificationSent });
+    response.json({ updated: true, notificationQueued });
   } catch (error) {
     await connection.rollback();
     next(error);
@@ -1035,13 +1038,13 @@ app.post('/api/notifications', async (request, response, next) => {
       service: 'gmail',
       auth: { user: gmailAddress, pass: gmailAppPassword },
     });
-    await transporter.sendMail({
+    sendEmailInBackground(transporter, {
       from: `Van Rental System <${gmailAddress}>`,
       to: recipient,
       subject,
       text: body,
-    });
-    response.json({ sent: true });
+    }, 'Account notification');
+    response.status(202).json({ accepted: true });
   } catch (error) {
     next(error);
   }
@@ -1077,14 +1080,14 @@ app.post('/api/rent-request-notifications', async (request, response, next) => {
       service: 'gmail',
       auth: { user: gmailAddress, pass: gmailAppPassword },
     });
-    await transporter.sendMail({
+    sendEmailInBackground(transporter, {
       from: `Van Rental System <${gmailAddress}>`,
       to: recipients.join(','),
       replyTo: requesterEmail,
       subject,
       text: body,
-    });
-    response.json({ sent: true });
+    }, 'Rental request notification');
+    response.status(202).json({ accepted: true });
   } catch (error) {
     next(error);
   }

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:van_rental/database/account.dart';
+import 'package:van_rental/database/database.dart';
 import 'package:van_rental/database/destination.dart';
 import 'package:van_rental/database/driver_rating.dart';
 import 'package:van_rental/database/rent_request.dart';
@@ -9,6 +12,93 @@ import 'package:van_rental/screens/rent_request.dart';
 import 'package:van_rental/screens/unit_info/util.dart';
 
 void main() {
+  testWidgets('rental request completes while notification is pending', (
+    tester,
+  ) async {
+    final notification = Completer<void>();
+    var notificationStarted = false;
+    DatabaseApi.testHandler = (method, uri, body) async {
+      if (method == 'POST' && uri.path == '/api/rent-requests') {
+        return {'id': 42};
+      }
+      if (method == 'GET' && uri.path == '/api/accounts/management-emails') {
+        return ['manager@example.com'];
+      }
+      throw StateError('Unexpected API request: $method $uri');
+    };
+    addTearDown(() => DatabaseApi.testHandler = null);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RentRequestScreen(
+          unit: Unit(
+            id: 2,
+            code: 'UNIT-12345',
+            plateNumber: 'ABC-123',
+            name: 'Van A',
+            passengerMax: 8,
+            price: 125,
+            pictureRef: '',
+          ),
+          account: Account(id: 1, email: 'renter@example.com'),
+          loadDestinations: () async => [
+            Destination(
+              id: 3,
+              code: 'DES-12345',
+              from: 'Town A',
+              to: 'Town B',
+              kilometers: 42,
+            ),
+          ],
+          loadDrivers: () async => const [
+            DriverSummary(
+              id: 20,
+              accountCode: 'DRV-00020',
+              name: 'Alex Driver',
+              email: 'alex@example.com',
+              ratingCount: 4,
+              averageRating: 4.5,
+            ),
+          ],
+          sendNotification:
+              ({
+                required recipients,
+                required requesterEmail,
+                required subject,
+                required body,
+              }) {
+                notificationStarted = true;
+                return notification.future;
+              },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('request-destination-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('request-destination-3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('request-driver-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('request-driver-20')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Submit rental request'));
+    await tester.tap(find.text('Submit rental request'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Request submitted'), findsOneWidget);
+    expect(
+      find.textContaining('Management will be notified in the background.'),
+      findsOneWidget,
+    );
+    expect(notificationStarted, isTrue);
+    expect(notification.isCompleted, isFalse);
+
+    notification.complete();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('rental request driver picker searches and shows ratings', (
     tester,
   ) async {

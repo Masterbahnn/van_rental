@@ -34,12 +34,12 @@ class _DrivingInfoState extends State<DrivingInfo> {
     setState(() => _savingStatus = true);
     try {
       final updateStatus = widget.updateStatus;
-      late final bool notificationSent;
+      late final bool notificationQueued;
       if (updateStatus != null) {
-        notificationSent = await updateStatus(status);
+        notificationQueued = await updateStatus(status);
       } else {
         final rent = widget.rent;
-        notificationSent =
+        notificationQueued =
             await RentCompleted(
               id: rent.id,
               requestId: rent.requestId,
@@ -55,11 +55,11 @@ class _DrivingInfoState extends State<DrivingInfo> {
       }
 
       if (mounted) {
-        if (!notificationSent) {
+        if (!notificationQueued) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: const Text(
-                'Status updated, but management could not be notified.',
+                'Status updated, but the management notification could not be started.',
               ),
               backgroundColor: Theme.of(context).colorScheme.error,
             ),

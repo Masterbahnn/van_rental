@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../auth_page.dart';
@@ -10,11 +12,19 @@ import '../../services/app_errors.dart';
 import '../../services/rent_request_email.dart';
 import '../../services/rent_request_notification.dart';
 
+typedef RentRequestNotificationSender = Future<void> Function({
+  required List<String> recipients,
+  required String requesterEmail,
+  required String subject,
+  required String body,
+});
+
 class RentRequestScreen extends StatefulWidget {
   final Unit unit;
   final Account account;
   final Future<List<Destination>> Function()? loadDestinations;
   final Future<List<DriverSummary>> Function()? loadDrivers;
+  final RentRequestNotificationSender? sendNotification;
 
   const RentRequestScreen({
     super.key,
@@ -22,6 +32,7 @@ class RentRequestScreen extends StatefulWidget {
     required this.account,
     this.loadDestinations,
     this.loadDrivers,
+    this.sendNotification,
   });
 
   @override
@@ -81,6 +92,94 @@ class _RentRequestScreenState extends State<RentRequestScreen> {
         backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
       ),
     );
+  }
+
+  void _showNotificationMessage(
+    ScaffoldMessengerState messenger,
+    String message, {
+    bool isError = false,
+  }) {
+    debugPrint(message);
+    if (!messenger.mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: AppErrorMessage(message),
+        backgroundColor: isError
+            ? Theme.of(messenger.context).colorScheme.error
+            : null,
+      ),
+    );
+  }
+
+  Future<void> _notifyManagement({
+    required RentRequest request,
+    required Destination destination,
+    required DriverSummary driver,
+    required ScaffoldMessengerState messenger,
+  }) async {
+    final requesterEmail = widget.account.email.trim();
+    if (requesterEmail.isEmpty) {
+      _showNotificationMessage(
+        messenger,
+        formatAppError(
+          code: AppErrorCodes.notification,
+          message: 'Your account does not have a reply-to email address.',
+        ),
+        isError: true,
+      );
+      return;
+    }
+
+    try {
+      final managementEmails = (await Account.fetchManagementEmails()).where((
+        email,
+      ) {
+        final normalized = email.toLowerCase();
+        return normalized != requesterEmail.toLowerCase() &&
+            normalized != Account.systemNotificationEmail.toLowerCase();
+      }).toList();
+      if (managementEmails.isEmpty) {
+        _showNotificationMessage(
+          messenger,
+          formatAppError(
+            code: AppErrorCodes.notificationRecipients,
+            message: 'No manager or admin email addresses were found.',
+          ),
+          isError: true,
+        );
+        return;
+      }
+
+      final sendNotification =
+          widget.sendNotification ?? sendRentRequestNotification;
+      await sendNotification(
+        recipients: managementEmails,
+        requesterEmail: requesterEmail,
+        subject: 'Rental request ${request.code}',
+        body: buildRentRequestEmailBody(
+          requester: widget.account,
+          request: request,
+          unit: widget.unit,
+          destination: destination,
+          driverName: driver.displayName,
+        ),
+      );
+      _showNotificationMessage(
+        messenger,
+        'Management notification started for rental request ${request.code}.',
+      );
+    } catch (error) {
+      _showNotificationMessage(
+        messenger,
+        formatAppError(
+          code: AppErrorCodes.notification,
+          message:
+              'The request was saved, but its notification could not be sent.',
+          error: error,
+        ),
+        isError: true,
+      );
+    }
   }
 
   Future<void> _submit(List<Destination> destinations) async {
@@ -144,76 +243,25 @@ class _RentRequestScreenState extends State<RentRequestScreen> {
 
     if (!mounted) return;
 
-    List<String> managementEmails = [];
-    Object? recipientLookupError;
-    try {
-      managementEmails = await Account.fetchManagementEmails();
-    } catch (error) {
-      recipientLookupError = error;
-    }
-    if (!mounted) return;
-
-    final requesterEmail = widget.account.email.trim();
-    managementEmails = managementEmails.where((email) {
-      final normalized = email.toLowerCase();
-      return normalized != requesterEmail.toLowerCase() &&
-          normalized != Account.systemNotificationEmail.toLowerCase();
-    }).toList();
-    final canSendNotification =
-        recipientLookupError == null &&
-        requesterEmail.isNotEmpty &&
-        managementEmails.isNotEmpty;
-    final notificationAvailabilityMessage = recipientLookupError != null
-        ? formatAppError(
-            code: AppErrorCodes.notificationRecipients,
-            message: 'Your request was saved, but management email addresses could not be loaded.',
-            error: recipientLookupError,
-          )
-        : requesterEmail.isEmpty
-        ? 'Your account does not have a reply-to email address.'
-        : managementEmails.isEmpty
-        ? 'No manager or admin email addresses were found.'
-        : 'A notification will be sent to management.';
-
-    Object? notificationError;
-    if (canSendNotification) {
-      try {
-        await sendRentRequestNotification(
-          recipients: managementEmails,
-          requesterEmail: requesterEmail,
-          subject: 'Rental request ${request.code}',
-          body: buildRentRequestEmailBody(
-            requester: widget.account,
-            request: request,
-            unit: widget.unit,
-            destination: selectedDestination,
-            driverName: selectedDriver.displayName,
-          ),
-        );
-      } catch (error) {
-        notificationError = error;
-      }
-    }
-
     setState(() => _submitting = false);
     if (!mounted) return;
 
-    final notificationStatus = notificationError != null
-        ? 'The request was saved, but the notification could not be sent.\n'
-              '${formatAppError(code: AppErrorCodes.notification, message: 'The notification could not be sent.', error: notificationError)}'
-        : canSendNotification
-        ? 'A notification was sent to management.'
-        : notificationAvailabilityMessage;
+    final messenger = ScaffoldMessenger.of(context);
+    unawaited(
+      _notifyManagement(
+        request: request,
+        destination: selectedDestination,
+        driver: selectedDriver,
+        messenger: messenger,
+      ),
+    );
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(
-          notificationError == null
-              ? 'Request submitted'
-              : 'Request submitted, email not sent',
-        ),
+        title: const Text('Request submitted'),
         content: Text(
-          'Your request code is ${request.code}.\n$notificationStatus',
+          'Your request code is ${request.code}.\n'
+          'Management will be notified in the background.',
         ),
         actions: [
           TextButton(

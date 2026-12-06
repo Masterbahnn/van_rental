@@ -90,16 +90,16 @@ class _RentDriveState extends State<RentDrive> {
     }
     setState(() => _updating.add(rent.id));
     try {
-      final notificationSent = await _saveStatus(rent, status);
+      final notificationQueued = await _saveStatus(rent, status);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              notificationSent
+              notificationQueued
                   ? '${rent.requestCode} updated to $status.'
-                  : 'Status updated, but management could not be notified.',
+                  : 'Status updated, but the management notification could not be started.',
             ),
-            backgroundColor: notificationSent
+            backgroundColor: notificationQueued
                 ? null
                 : Theme.of(context).colorScheme.error,
           ),

@@ -116,7 +116,7 @@ class RentCompleted {
     final response = await DatabaseApi.patch('/api/rent-completed/$id/status', {
       'status': status,
     });
-    return response is! Map || response['notificationSent'] != false;
+    return response is! Map || response['notificationQueued'] != false;
   }
 }
 

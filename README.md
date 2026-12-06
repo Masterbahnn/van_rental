@@ -83,6 +83,8 @@ images must be JPEG, PNG, or WebP and no larger than 5 MB.
 The backend sends signup, first-login, role-change, and rental-request emails
 through the configured Gmail sender. It authenticates app requests with a
 24-hour bearer token; tokens are stored using the platform's secure storage.
+Email delivery is started in the background so operations do not wait for SMTP;
+delivery failures are logged by the API service.
 
 ## App artwork
 
