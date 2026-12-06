@@ -1,0 +1,32 @@
+Password: 038751037509234750293450782345
+Project Name: van transport rental system
+
+test email: jakelakeshore250@gmail.com
+app password: 
+
+
+checking of system requirements:
+
+login and signup ✅
+set up and testing notifications in email ✅
+image storage ✅
+creating the units ✅
+deactivating the units ✅
+creating destinations ✅
+requesting rents w/ notif ✅
+completed rents w/ notif 
+- accepted ✅
+- denied ✅
+- returned ✅
+- on situation ✅
+feedback for driver ✅
+feedback for service ✅
+account assignments ✅
+proper designing
+online deployment 
+bug fixing and checking of errors 
+
+
+
+
+
