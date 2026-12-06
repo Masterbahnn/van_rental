@@ -35,11 +35,7 @@ app password in Flutter code, `--dart-define`, or Git.
 6. Start the server from the repository root with `npm --prefix server start`.
    It listens on `PORT` (default `3000`). Railway provides `PORT` automatically.
 7. Start Flutter with the API URL:
-   - Android emulator: `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000`
-   - Flutter web on the same computer: `flutter run -d chrome --web-port=7357 --dart-define=API_BASE_URL=http://localhost:3000`
-   - Deployed app: replace `YOUR-API.up.railway.app` with the actual public
-     HTTPS domain of the Railway API service (not the MySQL service), then build
-     with `flutter build apk --release --dart-define=API_BASE_URL=https://vanrental-van-rental.up.railway.app`
+
 
 The API URL is the base domain only; the app adds `/api/...` to its requests.
 Use the Node API service's public HTTP domain, not the MySQL service's
