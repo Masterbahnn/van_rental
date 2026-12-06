@@ -51,8 +51,10 @@ browser session. API sign-in tokens expire after 24 hours.
 
 Deploy `server/` as a Node service in the same Railway project and environment
 as the MySQL service, with `npm start` and `server/` as its root directory. In
-that API service's Railway Variables, add `API_JWT_SECRET`, `MYSQL_SSL=false`,
-the three Cloudinary values, and `GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD`.
+that API service's Railway Variables, add `API_JWT_SECRET`, the three
+Cloudinary values, and `GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD`. For a database
+using a private or self-signed certificate, set `MYSQL_SSL=true` and
+`MYSQL_SSL_CA` to the PEM-encoded CA certificate.
 Reference the MySQL service's
 private variables for `MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`, `MYSQLPASSWORD`,
 and `MYSQLDATABASE` (Railway's variable editor supports references such as

@@ -50,7 +50,13 @@ cloudinary.config({
 
 function createPool() {
   const uri = process.env.MYSQL_URL || process.env.DATABASE_URL;
-  const ssl = process.env.MYSQL_SSL === 'true' ? {} : undefined;
+  const mysqlSslCa = process.env.MYSQL_SSL_CA?.replace(/\\n/g, '\n').trim();
+  const ssl =
+    process.env.MYSQL_SSL === 'true'
+      ? mysqlSslCa
+        ? { ca: mysqlSslCa }
+        : {}
+      : undefined;
   if (uri) {
     const connection = new URL(uri);
     return mysql.createPool({
