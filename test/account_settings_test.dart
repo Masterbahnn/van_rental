@@ -2,10 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:van_rental/database/account.dart';
 import 'package:van_rental/screens/settings.dart';
+import 'package:van_rental/screens/settings/about.dart';
 import 'package:van_rental/screens/settings/change_password.dart';
 import 'package:van_rental/screens/settings/edit_account.dart';
 
 void main() {
+  testWidgets('settings About entry opens application information', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingScreen(
+          account: Account(id: 1, email: 'person@example.com'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AboutScreen), findsOneWidget);
+    expect(find.text('Van Rental Transportation System'), findsOneWidget);
+    expect(find.text('For renters'), findsOneWidget);
+    expect(find.text('For drivers'), findsOneWidget);
+    expect(find.text('For managers and administrators'), findsOneWidget);
+  });
+
   testWidgets('driver settings provide a driver management entry', (
     tester,
   ) async {

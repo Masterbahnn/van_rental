@@ -7,6 +7,7 @@ import '../services/app_errors.dart';
 import '../services/app_background_controller.dart';
 import '../services/app_theme_controller.dart';
 import '../services/session_manager.dart';
+import 'settings/about.dart';
 import 'settings/change_password.dart';
 import 'settings/edit_account.dart';
 import 'manager.dart';
@@ -142,6 +143,15 @@ class _SettingScreenState extends State<SettingScreen> {
                 value: appThemeController.isDarkMode,
                 onChanged: _savingTheme ? null : _setDarkMode,
               ),
+            ),
+          ),
+          _SettingsCard(
+            icon: Icons.info_outline,
+            title: 'About',
+            subtitle: 'Learn about Van Rental',
+            onTap: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(builder: (context) => const AboutScreen()),
             ),
           ),
           _SettingsCard(
