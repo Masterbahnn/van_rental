@@ -146,7 +146,6 @@ class _SettingScreenState extends State<SettingScreen> {
             ),
           ),
           _SettingsCard(
-            icon: Icons.info_outline,
             title: 'About',
             subtitle: 'Learn about Van Rental',
             onTap: () => Navigator.push<void>(
@@ -155,14 +154,12 @@ class _SettingScreenState extends State<SettingScreen> {
             ),
           ),
           _SettingsCard(
-            icon: Icons.person_outline,
             title: 'Edit Account',
             subtitle: '${widget.account.firstName} ${widget.account.lastName}'
                 .trim(),
             onTap: _editAccount,
           ),
           _SettingsCard(
-            icon: Icons.lock_outline,
             title: 'Change Password',
             onTap: () {
               Navigator.push<void>(
@@ -177,7 +174,6 @@ class _SettingScreenState extends State<SettingScreen> {
           if (widget.account.accountType == 'manager' ||
               widget.account.accountType == 'admin')
             _SettingsCard(
-              icon: Icons.admin_panel_settings_outlined,
               title: 'Management Dashboard',
               onTap: () => Navigator.push<void>(
                 context,
@@ -188,7 +184,6 @@ class _SettingScreenState extends State<SettingScreen> {
             ),
           if (widget.account.accountType == 'driver')
             _SettingsCard(
-              icon: Icons.local_shipping_outlined,
               title: 'Driver Management',
               subtitle: 'View assigned rents and update their status',
               onTap: () => Navigator.push<void>(
@@ -201,16 +196,8 @@ class _SettingScreenState extends State<SettingScreen> {
           const SizedBox(height: 24),
           SizedBox(
             height: 52,
-            child: FilledButton.icon(
+            child: FilledButton(
               onPressed: _signOut,
-              label: const Align(
-                alignment: Alignment.center,
-                child: Text(
-                  'Log out',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16),
-                ),
-              ),
               style: FilledButton.styleFrom(
                 backgroundColor: colorScheme.errorContainer,
                 foregroundColor: colorScheme.onErrorContainer,
@@ -218,6 +205,14 @@ class _SettingScreenState extends State<SettingScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(9),
+                ),
+              ),
+              child: const Align(
+                alignment: Alignment.center,
+                child: Text(
+                  'Log out',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16),
                 ),
               ),
             ),
@@ -229,13 +224,11 @@ class _SettingScreenState extends State<SettingScreen> {
 }
 
 class _SettingsCard extends StatelessWidget {
-  final IconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
 
   const _SettingsCard({
-    required this.icon,
     required this.title,
     this.subtitle,
     required this.onTap,
@@ -250,7 +243,6 @@ class _SettingsCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       child: ListTile(
-        leading: Icon(icon, color: colorScheme.onSurface),
         title: Text(
           title,
           style: TextStyle(
@@ -261,7 +253,6 @@ class _SettingsCard extends StatelessWidget {
         subtitle: subtitle == null || subtitle!.isEmpty
             ? null
             : Text(subtitle!),
-        trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
       ),
     );

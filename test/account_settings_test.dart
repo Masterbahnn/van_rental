@@ -17,13 +17,26 @@ void main() {
         ),
       ),
     );
+    expect(find.byType(Icon), findsOneWidget);
+    expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
+
     await tester.tap(find.text('About'));
     await tester.pumpAndSettle();
 
     expect(find.byType(AboutScreen), findsOneWidget);
+    expect(find.byType(Icon), findsNothing);
+    expect(find.byIcon(Icons.airport_shuttle_rounded), findsNothing);
+    expect(find.byIcon(Icons.person_outline), findsNothing);
+    expect(find.byIcon(Icons.local_shipping_outlined), findsNothing);
+    expect(find.byIcon(Icons.admin_panel_settings_outlined), findsNothing);
     expect(find.text('Van Rental Transportation System'), findsOneWidget);
     expect(find.text('For renters'), findsOneWidget);
     expect(find.text('For drivers'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('For managers and administrators'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('For managers and administrators'), findsOneWidget);
   });
 
