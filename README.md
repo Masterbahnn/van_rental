@@ -104,6 +104,11 @@ If `chk_unit_returned_check` already exists, inspect its definition and drop it
 before adding it again; ensure no older status check remains that rejects the
 new value.
 
+If approval still returns `ER_CHECK_CONSTRAINT_VIOLATED` after this change,
+check the API logs or the error message for the specific constraint name. Also
+verify that the schema you inspected is the database configured for the API:
+`MYSQL_URL` takes precedence over the separate `MYSQLDATABASE` settings.
+
 Rental approval now reserves the unit and sets the completed-rent status to
 `Waiting Driver Confirmation`. The assigned driver must accept or decline;
 acceptance changes the status to `Occupied` and queues a requester receipt email

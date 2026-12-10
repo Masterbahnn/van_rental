@@ -1217,9 +1217,14 @@ app.use((error, request, response, _next) => {
   const approvalConstraintError =
     request.path === '/api/rent-completed/decision' &&
     error.code === 'ER_CHECK_CONSTRAINT_VIOLATED';
+  const violatedConstraint = approvalConstraintError
+    ? String(error.sqlMessage || error.message || '').match(
+        /check constraint\s+['"`]([^'"`]+)['"`]/i,
+      )?.[1]
+    : null;
   response.status(status).json({
     error: approvalConstraintError
-      ? "A rents_completed CHECK constraint rejected the approval. Verify that rent_unit_status allows 'Waiting Driver Confirmation'."
+      ? `Rental approval violated MySQL CHECK constraint "${violatedConstraint || 'unknown'}". Verify the constraint on the API's configured database.`
       : status >= 500
         ? 'The server could not complete this request.'
         : error.message,
