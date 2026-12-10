@@ -21,6 +21,7 @@ class RentLogsState extends State<RentLogs> {
     'Denied',
     'Returned',
     'On situation',
+    'Waiting Driver Confirmation',
   ];
 
   late Future<List<RentCompletedDetails>> _rents;
@@ -187,9 +188,21 @@ class RentLogsState extends State<RentLogs> {
                     Text(
                       'Rent recorded: ${formatDateTime(context, rent.createdAt)}',
                     ),
+                  if (rent.requestCreatedAt != null)
+                    Text(
+                      'Requested: ${formatDateTime(context, rent.requestCreatedAt)}',
+                    ),
                   Text(
                     'Driver: $driverName${driverRating == null ? '' : ' · Rating ${driverRating.toStringAsFixed(1)}/5'}',
                   ),
+                  if (rent.driverFirstName?.isNotEmpty == true)
+                    Text('Driver first name: ${rent.driverFirstName}'),
+                  if (rent.driverLastName?.isNotEmpty == true)
+                    Text('Driver last name: ${rent.driverLastName}'),
+                  if (rent.driverEmail?.isNotEmpty == true)
+                    Text('Driver email: ${rent.driverEmail}'),
+                  if (rent.driverContact?.isNotEmpty == true)
+                    Text('Driver contact: ${rent.driverContact}'),
                   Text('${rent.unitCode} · ${rent.plateNumber}'),
                   Text(
                     '${rent.days} days · Total ${rent.total.toStringAsFixed(2)}',
@@ -226,7 +239,9 @@ class RentLogsState extends State<RentLogs> {
                                   .toList(),
                           onChanged:
                               _updating.contains(rent.id) ||
-                                  rent.unitStatus == 'Returned'
+                                  rent.unitStatus == 'Returned' ||
+                                  rent.unitStatus ==
+                                      'Waiting Driver Confirmation'
                               ? null
                               : (status) {
                                   if (status != null &&
@@ -263,6 +278,8 @@ class RentLogsState extends State<RentLogs> {
       'Denied' => rent.unitStatus == 'Denied',
       'Returned' => rent.unitStatus == 'Returned',
       'On situation' => rent.unitStatus == 'On situation',
+      'Waiting Driver Confirmation' =>
+        rent.unitStatus == 'Waiting Driver Confirmation',
       _ => true,
     };
     if (!statusMatches) return false;

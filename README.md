@@ -77,6 +77,32 @@ ensure `accounts.account_password` is at least `VARCHAR(100)` (prefer
 permission to create that table and insert/delete rows. Signup generates
 numeric `account_code` values that fit a signed MySQL `MEDIUMINT`.
 
+Before deploying driver rental confirmations, update the existing
+`rents_completed` status check to allow the pending confirmation state. With
+the current constraint name, run this once against the MySQL database (if your
+constraint has another name, use that name in the `DROP CHECK` statement):
+
+```sql
+ALTER TABLE rents_completed
+  DROP CHECK chk_unit_returned_check;
+
+ALTER TABLE rents_completed
+  ADD CONSTRAINT chk_unit_returned_check CHECK (
+    rent_unit_status IN (
+      'Denied',
+      'Occupied',
+      'Returned',
+      'On situation',
+      'Waiting Driver Confirmation'
+    )
+  );
+```
+
+Rental approval now reserves the unit and sets the completed-rent status to
+`Waiting Driver Confirmation`. The assigned driver must accept or decline;
+acceptance changes the status to `Occupied` and queues a requester receipt email
+with rental and driver contact details.
+
 New or changed unit images upload to Cloudinary. Older unit rows may still
 contain device-local image paths. When an administrator edits one of those
 units on a device that still has the old file, the form uploads it and replaces

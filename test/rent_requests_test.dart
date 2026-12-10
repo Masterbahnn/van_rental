@@ -9,9 +9,38 @@ import 'package:van_rental/database/driver_rating.dart';
 import 'package:van_rental/database/rent_request.dart';
 import 'package:van_rental/database/unit.dart';
 import 'package:van_rental/screens/rent_request.dart';
+import 'package:van_rental/screens/rent_requests.dart';
 import 'package:van_rental/screens/unit_info/util.dart';
 
 void main() {
+  testWidgets('my request list shows the request date', (tester) async {
+    final request = RentRequestDetails(
+      id: 8,
+      code: 'REQ-DATE',
+      createdAt: DateTime(2026, 12, 4, 10),
+      passengerCount: 2,
+      days: 1,
+      rate: 100,
+      unitName: 'Van',
+      unitCode: 'UNIT-12345',
+      plateNumber: 'ABC-123',
+      destinationFrom: 'Town A',
+      destinationTo: 'Town B',
+      kilometers: 10,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RentRequests(
+          account: Account(id: 1, email: 'renter@example.com'),
+          loadRequests: () async => [request],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Requested:'), findsOneWidget);
+  });
+
   testWidgets('rental request completes while notification is pending', (
     tester,
   ) async {

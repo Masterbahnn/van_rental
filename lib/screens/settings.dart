@@ -11,7 +11,7 @@ import 'settings/about.dart';
 import 'settings/change_password.dart';
 import 'settings/edit_account.dart';
 import 'manager.dart';
-import 'driver_mgmt/rent_drive.dart';
+import 'driver_mgmt/driver_management.dart';
 
 class SettingScreen extends StatefulWidget {
   final Account account;
@@ -185,11 +185,12 @@ class _SettingScreenState extends State<SettingScreen> {
           if (widget.account.accountType == 'driver')
             _SettingsCard(
               title: 'Driver Management',
-              subtitle: 'View assigned rents and update their status',
+              subtitle: 'Track assigned rents and review confirmations',
               onTap: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => RentDrive(account: widget.account),
+                  builder: (context) =>
+                      DriverManagement(account: widget.account),
                 ),
               ),
             ),

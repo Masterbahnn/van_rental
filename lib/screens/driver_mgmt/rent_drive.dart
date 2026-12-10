@@ -21,10 +21,10 @@ class RentDrive extends StatefulWidget {
   });
 
   @override
-  State<RentDrive> createState() => _RentDriveState();
+  State<RentDrive> createState() => RentDriveState();
 }
 
-class _RentDriveState extends State<RentDrive> {
+class RentDriveState extends State<RentDrive> {
   static const _statusFilters = ['All', ...RentCompleted.driverStatuses];
 
   late Future<List<RentCompletedDetails>> _rents;
@@ -95,9 +95,7 @@ class _RentDriveState extends State<RentDrive> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              notificationQueued
-                  ? '${rent.requestCode} updated to $status.'
-                  : 'Status updated, but the management notification could not be started.',
+              notificationQueued ? '${rent.requestCode} updated to $status.' : 'Status updated, but the management notification could not be started.',
             ),
             backgroundColor: notificationQueued
                 ? null

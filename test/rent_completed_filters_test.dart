@@ -7,6 +7,7 @@ final _rents = [
   RentCompletedDetails(
     id: 1,
     createdAt: DateTime(2026, 12, 4, 23, 54),
+    requestCreatedAt: DateTime(2026, 12, 3, 10),
     requestId: 1,
     requestCode: 'REQ-DENIED',
     unitId: 1,
@@ -98,6 +99,7 @@ void main() {
     await _pumpRentLogs(tester);
 
     expect(find.textContaining('11:54 PM'), findsOneWidget);
+    expect(find.textContaining('Requested:'), findsOneWidget);
   });
 
   testWidgets('hides record date when it is unavailable', (tester) async {

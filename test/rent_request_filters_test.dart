@@ -3,10 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:van_rental/database/rent_request.dart';
 import 'package:van_rental/screens/management/rent_requests.dart';
 
-const _requests = [
+final _requests = [
   RentRequestDetails(
     id: 1,
     code: 'REQ-PENDING',
+    createdAt: DateTime(2026, 12, 4, 10),
     passengerCount: 2,
     days: 1,
     rate: 100,
@@ -91,6 +92,12 @@ Future<void> _pumpRequests(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('management request list shows the request date', (tester) async {
+    await _pumpRequests(tester);
+
+    expect(find.textContaining('Requested:'), findsOneWidget);
+  });
+
   testWidgets('rental request search matches route text', (tester) async {
     await _pumpRequests(tester);
 

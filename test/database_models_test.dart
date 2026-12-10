@@ -94,4 +94,53 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test(
+    'driver confirmation requires a waiting rental and valid driver',
+    () async {
+      final rent = RentCompleted(
+        id: 8,
+        requestId: 3,
+        amountTendered: 100,
+        unitStatus: 'Occupied',
+      );
+
+      await expectLater(
+        rent.confirmByDriver(driverAccountId: 7, accepted: true),
+        throwsStateError,
+      );
+      await expectLater(
+        rent.confirmByDriver(driverAccountId: 0, accepted: true),
+        throwsArgumentError,
+      );
+    },
+  );
+
+  test('manager must assign a driver before requesting confirmation', () async {
+    await expectLater(
+      RentCompleted.recordDecision(
+        requestId: 3,
+        unitId: 4,
+        status: 'Waiting Driver Confirmation',
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test(
+    'pending driver confirmation requests use the scoped API query',
+    () async {
+      Uri? requestedUri;
+      DatabaseApi.testHandler = (method, uri, body) async {
+        requestedUri = uri;
+        return [];
+      };
+      addTearDown(() => DatabaseApi.testHandler = null);
+
+      await RentCompleted.fetchPendingConfirmations(7);
+
+      expect(requestedUri?.path, '/api/rent-completed');
+      expect(requestedUri?.queryParameters['scope'], 'confirmations');
+    },
+  );
 }

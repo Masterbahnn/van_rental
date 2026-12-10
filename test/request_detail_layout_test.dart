@@ -84,4 +84,50 @@ void main() {
     expect(find.text('Request created'), findsOneWidget);
     expect(find.textContaining('2026'), findsOneWidget);
   });
+
+  testWidgets(
+    'approved customer request displays its receipt and driver contacts',
+    (tester) async {
+      final request = RentRequestDetails(
+        id: 2,
+        code: 'REQ-RECEIPT',
+        createdAt: DateTime(2026, 12, 4),
+        completedAt: DateTime(2026, 12, 5),
+        passengerCount: 2,
+        days: 1,
+        rate: 100,
+        unitName: 'Van',
+        unitCode: 'UNIT-12345',
+        plateNumber: 'ABC-123',
+        destinationFrom: 'Town A',
+        destinationTo: 'Town B',
+        kilometers: 10,
+        status: 'Occupied',
+        amountTendered: 100,
+        discount: 0,
+        change: 0,
+        driverFirstName: 'Alex',
+        driverLastName: 'Driver',
+        driverEmail: 'alex@example.com',
+        driverContact: '1234567890',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: RentRequestDetailScreen(request: request)),
+      );
+      await tester.scrollUntilVisible(
+        find.text('Rental receipt'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+
+      expect(find.text('Rental receipt'), findsOneWidget);
+      expect(find.text('Driver first name'), findsOneWidget);
+      expect(find.text('Alex'), findsOneWidget);
+      expect(find.text('Driver last name'), findsOneWidget);
+      expect(find.text('Driver'), findsNWidgets(2));
+      expect(find.text('alex@example.com'), findsOneWidget);
+      expect(find.text('1234567890'), findsOneWidget);
+    },
+  );
 }

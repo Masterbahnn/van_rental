@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../database/account.dart';
 import '../database/rent_request.dart';
 import '../services/app_errors.dart';
+import '../utils/date_time_format.dart';
 import 'rent_request.dart';
 
 class RentRequests extends StatefulWidget {
@@ -175,6 +176,14 @@ class RentRequestsState extends State<RentRequests> {
                                 ? 'Driver: $driverName'
                                 : 'Driver: $driverName · ${driverRating.toStringAsFixed(1)} / 5',
                           ),
+                          if (request.createdAt != null) ...[
+                            const SizedBox(height: 5),
+                            _RequestMeta(
+                              icon: Icons.calendar_today_outlined,
+                              label:
+                                  'Requested: ${formatDateTime(context, request.createdAt)}',
+                            ),
+                          ],
                         ],
                       ),
                     ),

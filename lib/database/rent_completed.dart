@@ -1,7 +1,13 @@
 import 'database.dart';
 
 class RentCompleted {
-  static const statuses = ['Denied', 'Occupied', 'Returned', 'On situation'];
+  static const statuses = [
+    'Denied',
+    'Occupied',
+    'Returned',
+    'On situation',
+    'Waiting Driver Confirmation',
+  ];
   static const driverStatuses = ['Occupied', 'Returned', 'On situation'];
 
   final int id;
@@ -33,8 +39,22 @@ class RentCompleted {
     return _fetchDetails();
   }
 
-  static Future<List<RentCompletedDetails>> _fetchDetails() async {
-    final rows = await DatabaseApi.get('/api/rent-completed') as List<dynamic>;
+  static Future<List<RentCompletedDetails>> fetchPendingConfirmations(
+    int driverAccountId,
+  ) {
+    if (driverAccountId <= 0) {
+      throw ArgumentError.value(driverAccountId, 'driverAccountId');
+    }
+    return _fetchDetails(scope: 'confirmations');
+  }
+
+  static Future<List<RentCompletedDetails>> _fetchDetails({
+    String? scope,
+  }) async {
+    final rows = await DatabaseApi.get(
+      '/api/rent-completed',
+      query: scope == null ? null : {'scope': scope},
+    ) as List<dynamic>;
     return rows
         .map(
           (item) => RentCompletedDetails.fromJson(item as Map<String, dynamic>),
@@ -52,7 +72,9 @@ class RentCompleted {
     double change = 0,
     String notes = '',
   }) async {
-    if (status != 'Denied' && status != 'Occupied') {
+    if (status != 'Denied' &&
+        status != 'Occupied' &&
+        status != 'Waiting Driver Confirmation') {
       throw ArgumentError.value(status, 'status');
     }
     if (status == 'Denied' && driverAccountId != null) {
@@ -60,6 +82,13 @@ class RentCompleted {
         driverAccountId,
         'driverAccountId',
         'A denied request cannot change its assigned driver.',
+      );
+    }
+    if (status == 'Waiting Driver Confirmation' && driverAccountId == null) {
+      throw ArgumentError.value(
+        driverAccountId,
+        'driverAccountId',
+        'A driver must be assigned before requesting confirmation.',
       );
     }
     if (driverAccountId != null && driverAccountId <= 0) {
@@ -89,7 +118,7 @@ class RentCompleted {
   }
 
   Future<void> updateUnitStatus(String status) async {
-    if (!statuses.contains(status)) {
+    if (!statuses.contains(status) || status == 'Waiting Driver Confirmation') {
       throw ArgumentError.value(status, 'status');
     }
     if (unitStatus == 'Returned' && status != unitStatus) {
@@ -116,6 +145,24 @@ class RentCompleted {
     final response = await DatabaseApi.patch('/api/rent-completed/$id/status', {
       'status': status,
     });
+    return response is! Map || response['notificationQueued'] != false;
+  }
+
+  Future<bool> confirmByDriver({
+    required int driverAccountId,
+    required bool accepted,
+  }) async {
+    if (id <= 0) throw ArgumentError.value(id, 'id');
+    if (driverAccountId <= 0) {
+      throw ArgumentError.value(driverAccountId, 'driverAccountId');
+    }
+    if (unitStatus != 'Waiting Driver Confirmation') {
+      throw StateError('This rental is not waiting for driver confirmation.');
+    }
+    final response = await DatabaseApi.patch(
+      '/api/rent-completed/$id/driver-confirmation',
+      {'accepted': accepted},
+    );
     return response is! Map || response['notificationQueued'] != false;
   }
 }
@@ -155,6 +202,10 @@ class RentCompletedDetails {
   final String customerName;
   final String? customerContact;
   final String driverName;
+  final String? driverFirstName;
+  final String? driverLastName;
+  final String? driverEmail;
+  final String? driverContact;
   final double? driverAverageRating;
   final int driverRatingCount;
   final int days;
@@ -181,6 +232,10 @@ class RentCompletedDetails {
     required this.customerName,
     this.customerContact,
     required this.driverName,
+    this.driverFirstName,
+    this.driverLastName,
+    this.driverEmail,
+    this.driverContact,
     required this.driverAverageRating,
     required this.driverRatingCount,
     required this.days,
@@ -212,6 +267,10 @@ class RentCompletedDetails {
         driverName:
             '${row['driver_first_name'] ?? ''} ${row['driver_last_name'] ?? ''}'
                 .trim(),
+        driverFirstName: row['driver_first_name']?.toString(),
+        driverLastName: row['driver_last_name']?.toString(),
+        driverEmail: row['driver_email']?.toString(),
+        driverContact: row['driver_contact']?.toString(),
         driverAverageRating: _optionalDouble(row['driver_average_rating']),
         driverRatingCount: _integer(row['driver_rating_count'] ?? 0),
         days: _integer(row['req_days']),

@@ -24,7 +24,13 @@ class RentRequestsManagement extends StatefulWidget {
 }
 
 class RentRequestsManagementState extends State<RentRequestsManagement> {
-  static const _statusFilters = ['All', 'Pending', 'Approved', 'Denied'];
+  static const _statusFilters = [
+    'All',
+    'Pending',
+    'Waiting Driver Confirmation',
+    'Approved',
+    'Denied',
+  ];
 
   late Future<List<RentRequestDetails>> _requests;
   final TextEditingController _searchController = TextEditingController();
@@ -151,18 +157,28 @@ class RentRequestsManagementState extends State<RentRequestsManagement> {
             child: ListTile(
               leading: const Icon(Icons.receipt_long_outlined),
               title: Text(request.code),
-              subtitle: Text(
-                [
-                  request.customerName?.isNotEmpty == true
-                      ? request.customerName!
-                      : 'Customer unavailable',
-                  request.unitName ?? 'Unit unavailable',
-                  'Driver: $driverName${driverRating == null ? '' : ' · Rating ${driverRating.toStringAsFixed(1)}/5'}',
-                  if (route.isNotEmpty) route,
-                  request.status,
-                ].join(' · '),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [
+                      request.customerName?.isNotEmpty == true
+                          ? request.customerName!
+                          : 'Customer unavailable',
+                      request.unitName ?? 'Unit unavailable',
+                      'Driver: $driverName${driverRating == null ? '' : ' · Rating ${driverRating.toStringAsFixed(1)}/5'}',
+                      if (route.isNotEmpty) route,
+                      request.status,
+                    ].join(' · '),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (request.createdAt != null)
+                    Text(
+                      'Requested: ${formatDateTime(context, request.createdAt)}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                ],
               ),
               isThreeLine: true,
               trailing: const Icon(Icons.chevron_right),
@@ -178,6 +194,8 @@ class RentRequestsManagementState extends State<RentRequestsManagement> {
     final statusMatches = switch (_statusFilter) {
       'Pending' => request.status == 'Pending',
       'Denied' => request.status == 'Denied',
+      'Waiting Driver Confirmation' =>
+        request.status == 'Waiting Driver Confirmation',
       'Approved' => const {
         'Occupied',
         'Returned',
@@ -495,7 +513,7 @@ class _ManagementRequestDetailsState extends State<_ManagementRequestDetails> {
     if (payment == null) return;
 
     await _saveDecision(
-      status: 'Occupied',
+      status: 'Waiting Driver Confirmation',
       amountTendered: payment.tendered,
       discount: payment.discount,
       change: payment.tendered - due * (100 - payment.discount) / 100,
@@ -532,28 +550,25 @@ class _ManagementRequestDetailsState extends State<_ManagementRequestDetails> {
         notes: notes,
       );
       String? emailError;
-      final recipient = request.customerEmail?.trim() ?? '';
-      if (recipient.isEmpty) {
-        emailError = 'The customer email address is unavailable.';
-      } else {
-        try {
-          final email = buildRentRequestDecisionEmail(
-            request: request,
-            approved: status == 'Occupied',
-            notes: notes,
-            assignedDriverName: assignedDriver == null
-                ? null
-                : _driverLabel(assignedDriver),
-          );
-          await sendEmailNotification(
-            recipient: recipient,
-            subject: email.subject,
-            body: email.body,
-          );
-        } catch (error) {
-          emailError = error is NotificationSendException
-              ? error.message
-              : 'Check that the notification server is running and reachable.';
+      if (status == 'Denied') {
+        final recipient = request.customerEmail?.trim() ?? '';
+        if (recipient.isEmpty) {
+          emailError = 'The customer email address is unavailable.';
+        } else {
+          try {
+            final email = buildRentRequestDecisionEmail(
+              request: request,
+              approved: false,
+              notes: notes,
+            );
+            await sendEmailNotification(
+              recipient: recipient,
+              subject: email.subject,
+              body: email.body,
+            );
+          } catch (error) {
+            emailError = error is NotificationSendException ? error.message : 'Check that the notification server is running and reachable.';
+          }
         }
       }
 

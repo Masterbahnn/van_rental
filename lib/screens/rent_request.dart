@@ -100,6 +100,54 @@ class RentRequestDetailScreen extends StatelessWidget {
                     emphasize: true,
                   ),
                 ]),
+                if (_hasReceipt(request)) ...[
+                  const SizedBox(height: 12),
+                  _detailSection(context, 'Rental receipt', [
+                    _DetailRow(
+                      label: 'Approved',
+                      value: formatDateTime(context, request.completedAt),
+                    ),
+                    _DetailRow(label: 'Rent status', value: request.status),
+                    _DetailRow(
+                      label: 'Amount tendered',
+                      value: (request.amountTendered ?? 0).toStringAsFixed(2),
+                    ),
+                    _DetailRow(
+                      label: 'Discount',
+                      value: '${request.discount ?? 0}%',
+                    ),
+                    _DetailRow(
+                      label: 'Change',
+                      value: (request.change ?? 0).toStringAsFixed(2),
+                    ),
+                    if (request.rentNotes?.isNotEmpty == true)
+                      _DetailRow(label: 'Notes', value: request.rentNotes!),
+                    _DetailRow(
+                      label: 'Driver first name',
+                      value: request.driverFirstName?.isNotEmpty == true
+                          ? request.driverFirstName!
+                          : 'Unavailable',
+                    ),
+                    _DetailRow(
+                      label: 'Driver last name',
+                      value: request.driverLastName?.isNotEmpty == true
+                          ? request.driverLastName!
+                          : 'Unavailable',
+                    ),
+                    _DetailRow(
+                      label: 'Driver email',
+                      value: request.driverEmail?.isNotEmpty == true
+                          ? request.driverEmail!
+                          : 'Unavailable',
+                    ),
+                    _DetailRow(
+                      label: 'Driver contact',
+                      value: request.driverContact?.isNotEmpty == true
+                          ? request.driverContact!
+                          : 'Unavailable',
+                    ),
+                  ]),
+                ],
               ],
             ),
           ),
@@ -125,6 +173,10 @@ class RentRequestDetailScreen extends StatelessWidget {
     );
   }
 }
+
+bool _hasReceipt(RentRequestDetails request) =>
+    request.completedAt != null &&
+    const {'Occupied', 'Returned', 'On situation'}.contains(request.status);
 
 class _StatusBadge extends StatelessWidget {
   final String status;

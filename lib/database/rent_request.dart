@@ -104,6 +104,7 @@ class RentRequestDetails {
   final int id;
   final String code;
   final DateTime? createdAt;
+  final DateTime? completedAt;
   final int passengerCount;
   final int days;
   final double rate;
@@ -122,11 +123,20 @@ class RentRequestDetails {
   final String? destinationTo;
   final int? kilometers;
   final String status;
+  final double? amountTendered;
+  final int? discount;
+  final double? change;
+  final String? rentNotes;
+  final String? driverFirstName;
+  final String? driverLastName;
+  final String? driverEmail;
+  final String? driverContact;
 
   const RentRequestDetails({
     required this.id,
     required this.code,
     this.createdAt,
+    this.completedAt,
     required this.passengerCount,
     required this.days,
     required this.rate,
@@ -145,21 +155,37 @@ class RentRequestDetails {
     required this.destinationTo,
     required this.kilometers,
     this.status = 'Pending',
+    this.amountTendered,
+    this.discount,
+    this.change,
+    this.rentNotes,
+    this.driverFirstName,
+    this.driverLastName,
+    this.driverEmail,
+    this.driverContact,
   });
 
   factory RentRequestDetails.fromJson(Map<String, dynamic> row) {
     final createdAt = row['request_created_at'];
+    final completedAt = row['rent_created_at'];
     return RentRequestDetails(
       id: _integer(row['req_id']) ?? 0,
       code: '${row['req_code'] ?? ''}',
       createdAt: createdAt == null
           ? null
           : DateTime.parse(createdAt.toString()),
+      completedAt: completedAt == null
+          ? null
+          : DateTime.parse(completedAt.toString()),
       driverAccountId: _integer(row['req_driver']),
       driverName: _driverName(
         row['driver_first_name']?.toString(),
         row['driver_last_name']?.toString(),
       ),
+      driverFirstName: row['driver_first_name']?.toString(),
+      driverLastName: row['driver_last_name']?.toString(),
+      driverEmail: row['driver_email']?.toString(),
+      driverContact: row['driver_contact']?.toString(),
       driverAverageRating: _decimal(row['driver_average_rating']),
       driverRatingCount: _integer(row['driver_rating_count']) ?? 0,
       passengerCount: _integer(row['req_passenger_count']) ?? 0,
@@ -177,6 +203,10 @@ class RentRequestDetails {
       destinationTo: row['destination_to']?.toString(),
       kilometers: _integer(row['destination_kilometers']),
       status: row['request_status']?.toString() ?? 'Pending',
+      amountTendered: _decimal(row['rent_amount_tendered']),
+      discount: _integer(row['rent_discount']),
+      change: _decimal(row['rent_change']),
+      rentNotes: row['rent_notes']?.toString(),
     );
   }
 }

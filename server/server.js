@@ -621,7 +621,7 @@ app.get('/api/rent-requests', async (request, response, next) => {
     }
     const ownerId = management || driverOnly ? null : accountId(request);
     const [rows] = await pool.execute(
-      `SELECT requests.req_id, requests.req_code, requests.req_datacreated AS request_created_at, requests.account_id, requests.req_driver, requests.req_passenger_count, requests.req_days, requests.req_rate, requests.unit_id, accounts.first_name, accounts.last_name, accounts.account_email, accounts.contact_no, driver.first_name AS driver_first_name, driver.last_name AS driver_last_name, driver_rating.average_rating AS driver_average_rating, driver_rating.rating_count AS driver_rating_count, units.unit_name, units.unit_code, units.unit_plate_number, destinations.destination_from, destinations.destination_to, destinations.destination_kilometers, COALESCE(completed.rent_unit_status, 'Pending') AS request_status FROM rents_requests AS requests LEFT JOIN accounts ON accounts.account_id = requests.account_id LEFT JOIN accounts AS driver ON driver.account_id = requests.req_driver LEFT JOIN (SELECT driver_account_id, AVG(rating) AS average_rating, COUNT(*) AS rating_count FROM rating_drivers GROUP BY driver_account_id) AS driver_rating ON driver_rating.driver_account_id = requests.req_driver LEFT JOIN units ON units.unit_id = requests.unit_id LEFT JOIN destinations ON destinations.destination_id = requests.destination_id LEFT JOIN rents_completed AS completed ON completed.req_id = requests.req_id${ownerId ? ' WHERE requests.account_id = ?' : driverOnly ? ' WHERE requests.req_driver = ?' : ''} ORDER BY requests.req_datacreated DESC, requests.req_id DESC`,
+      `SELECT requests.req_id, requests.req_code, requests.req_datacreated AS request_created_at, requests.account_id, requests.req_driver, requests.req_passenger_count, requests.req_days, requests.req_rate, requests.unit_id, accounts.first_name, accounts.last_name, accounts.account_email, accounts.contact_no, driver.first_name AS driver_first_name, driver.last_name AS driver_last_name, driver.account_email AS driver_email, driver.contact_no AS driver_contact, driver_rating.average_rating AS driver_average_rating, driver_rating.rating_count AS driver_rating_count, units.unit_name, units.unit_code, units.unit_plate_number, destinations.destination_from, destinations.destination_to, destinations.destination_kilometers, completed.rent_datacreated AS rent_created_at, completed.rent_amount_tendered, completed.rent_discount, completed.rent_change, completed.rent_notes, COALESCE(completed.rent_unit_status, 'Pending') AS request_status FROM rents_requests AS requests LEFT JOIN accounts ON accounts.account_id = requests.account_id LEFT JOIN accounts AS driver ON driver.account_id = requests.req_driver LEFT JOIN (SELECT driver_account_id, AVG(rating) AS average_rating, COUNT(*) AS rating_count FROM rating_drivers GROUP BY driver_account_id) AS driver_rating ON driver_rating.driver_account_id = requests.req_driver LEFT JOIN units ON units.unit_id = requests.unit_id LEFT JOIN destinations ON destinations.destination_id = requests.destination_id LEFT JOIN rents_completed AS completed ON completed.req_id = requests.req_id${ownerId ? ' WHERE requests.account_id = ?' : driverOnly ? ' WHERE requests.req_driver = ?' : ''} ORDER BY requests.req_datacreated DESC, requests.req_id DESC`,
       ownerId ? [ownerId] : driverOnly ? [accountId(request)] : [],
     );
     response.json(rows);
@@ -674,11 +674,12 @@ app.delete('/api/rent-requests/:id', requireRole('manager', 'admin'), async (req
 app.get('/api/rent-completed', async (request, response, next) => {
   try {
     const isDriver = request.auth.role === 'driver';
+    const confirmations = isDriver && request.query.scope === 'confirmations';
     if (!isDriver && !['manager', 'admin'].includes(request.auth.role)) {
       return response.status(403).json({ error: 'Management or driver access required.' });
     }
     const [rows] = await pool.execute(
-      `SELECT completed.rent_id, completed.rent_datacreated AS rent_created_at, requests.req_datacreated AS request_created_at, completed.req_id, completed.rent_amount_tendered, completed.rent_discount, completed.rent_change, completed.rent_unit_status, completed.rent_notes, requests.req_code, requests.req_passenger_count, requests.req_days, requests.req_rate, destinations.destination_from, destinations.destination_to, units.unit_id, units.unit_name, units.unit_code, units.unit_plate_number, accounts.first_name, accounts.last_name, accounts.contact_no AS customer_contact, driver.first_name AS driver_first_name, driver.last_name AS driver_last_name, ${isDriver ? 'NULL' : 'driver_rating.average_rating'} AS driver_average_rating, ${isDriver ? '0' : 'driver_rating.rating_count'} AS driver_rating_count FROM rents_completed AS completed JOIN rents_requests AS requests ON requests.req_id = completed.req_id JOIN units ON units.unit_id = requests.unit_id LEFT JOIN destinations ON destinations.destination_id = requests.destination_id LEFT JOIN accounts ON accounts.account_id = requests.account_id LEFT JOIN accounts AS driver ON driver.account_id = requests.req_driver ${isDriver ? '' : 'LEFT JOIN (SELECT driver_account_id, AVG(rating) AS average_rating, COUNT(*) AS rating_count FROM rating_drivers GROUP BY driver_account_id) AS driver_rating ON driver_rating.driver_account_id = requests.req_driver'}${isDriver ? " WHERE requests.req_driver = ? AND completed.rent_unit_status IN ('Occupied', 'Returned', 'On situation')" : ''} ORDER BY completed.rent_datacreated DESC, completed.rent_id DESC`,
+      `SELECT completed.rent_id, completed.rent_datacreated AS rent_created_at, requests.req_datacreated AS request_created_at, completed.req_id, completed.rent_amount_tendered, completed.rent_discount, completed.rent_change, completed.rent_unit_status, completed.rent_notes, requests.req_code, requests.req_passenger_count, requests.req_days, requests.req_rate, destinations.destination_from, destinations.destination_to, units.unit_id, units.unit_name, units.unit_code, units.unit_plate_number, accounts.first_name, accounts.last_name, accounts.contact_no AS customer_contact, driver.first_name AS driver_first_name, driver.last_name AS driver_last_name, driver.account_email AS driver_email, driver.contact_no AS driver_contact, ${isDriver ? 'NULL' : 'driver_rating.average_rating'} AS driver_average_rating, ${isDriver ? '0' : 'driver_rating.rating_count'} AS driver_rating_count FROM rents_completed AS completed JOIN rents_requests AS requests ON requests.req_id = completed.req_id JOIN units ON units.unit_id = requests.unit_id LEFT JOIN destinations ON destinations.destination_id = requests.destination_id LEFT JOIN accounts ON accounts.account_id = requests.account_id LEFT JOIN accounts AS driver ON driver.account_id = requests.req_driver ${isDriver ? '' : 'LEFT JOIN (SELECT driver_account_id, AVG(rating) AS average_rating, COUNT(*) AS rating_count FROM rating_drivers GROUP BY driver_account_id) AS driver_rating ON driver_rating.driver_account_id = requests.req_driver'}${isDriver ? confirmations ? " WHERE requests.req_driver = ? AND completed.rent_unit_status = 'Waiting Driver Confirmation'" : " WHERE requests.req_driver = ? AND completed.rent_unit_status IN ('Occupied', 'Returned', 'On situation')" : ''} ORDER BY completed.rent_datacreated DESC, completed.rent_id DESC`,
       isDriver ? [accountId(request)] : [],
     );
     response.json(rows);
@@ -691,8 +692,9 @@ app.post('/api/rent-completed/decision', requireRole('manager', 'admin'), async 
   const connection = await pool.getConnection();
   try {
     const { requestId, unitId, status, driverAccountId: driverId, amountTendered = 0, discount = 0, change = 0, notes = '' } = request.body || {};
-    if (!['Denied', 'Occupied'].includes(status) ||
+    if (!['Denied', 'Occupied', 'Waiting Driver Confirmation'].includes(status) ||
         (status === 'Denied' && driverId != null) ||
+        (status === 'Waiting Driver Confirmation' && driverId == null) ||
         (driverId != null && (!Number.isInteger(Number(driverId)) || Number(driverId) <= 0)) ||
         !Number.isFinite(Number(amountTendered)) || Number(amountTendered) < 0 ||
         !Number.isInteger(Number(discount)) || Number(discount) < 0 || Number(discount) > 100 ||
@@ -715,7 +717,7 @@ app.post('/api/rent-completed/decision', requireRole('manager', 'admin'), async 
     if (existing.length) {
       throw Object.assign(new Error('This rental request has already been reviewed.'), { status: 409 });
     }
-    if (status === 'Occupied') {
+    if (status === 'Occupied' || status === 'Waiting Driver Confirmation') {
       const [units] = await connection.execute(
         'SELECT unit_status FROM units WHERE unit_id = ? FOR UPDATE',
         [unitId],
@@ -739,7 +741,7 @@ app.post('/api/rent-completed/decision', requireRole('manager', 'admin'), async 
       'INSERT INTO rents_completed (req_id, rent_amount_tendered, rent_discount, rent_change, rent_unit_status, rent_notes) VALUES (?, ?, ?, ?, ?, ?)',
       [requestId, amountTendered, discount, change, status, String(notes).trim()],
     );
-    if (status === 'Occupied') {
+    if (status === 'Occupied' || status === 'Waiting Driver Confirmation') {
       await connection.execute(
         "UPDATE units SET unit_status = 'occupied' WHERE unit_id = ?",
         [unitId],
@@ -747,6 +749,123 @@ app.post('/api/rent-completed/decision', requireRole('manager', 'admin'), async 
     }
     await connection.commit();
     response.json({ recorded: true });
+  } catch (error) {
+    await connection.rollback();
+    next(error);
+  } finally {
+    connection.release();
+  }
+});
+
+app.patch('/api/rent-completed/:id/driver-confirmation', async (request, response, next) => {
+  const connection = await pool.getConnection();
+  try {
+    if (request.auth.role !== 'driver') {
+      return response.status(403).json({ error: 'Only the assigned driver can confirm this rental.' });
+    }
+    if (typeof request.body?.accepted !== 'boolean') {
+      return response.status(400).json({ error: 'A driver acceptance decision is required.' });
+    }
+
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      `SELECT completed.rent_id, completed.rent_datacreated AS rent_created_at, completed.req_id, completed.rent_amount_tendered, completed.rent_discount, completed.rent_change, completed.rent_notes, requests.req_code, requests.req_days, requests.req_rate, requests.req_passenger_count, requests.req_datacreated AS request_created_at, customer.first_name AS customer_first_name, customer.last_name AS customer_last_name, customer.account_email AS customer_email, units.unit_name, units.unit_code, units.unit_plate_number, destinations.destination_from, destinations.destination_to, driver.first_name AS driver_first_name, driver.last_name AS driver_last_name, driver.account_email AS driver_email, driver.contact_no AS driver_contact FROM rents_completed AS completed JOIN rents_requests AS requests ON requests.req_id = completed.req_id JOIN units ON units.unit_id = requests.unit_id LEFT JOIN destinations ON destinations.destination_id = requests.destination_id JOIN accounts AS customer ON customer.account_id = requests.account_id JOIN accounts AS driver ON driver.account_id = requests.req_driver WHERE completed.rent_id = ? AND requests.req_driver = ? AND completed.rent_unit_status = 'Waiting Driver Confirmation' FOR UPDATE`,
+      [Number(request.params.id), accountId(request)],
+    );
+    if (!rows[0]) {
+      throw Object.assign(
+        new Error('This rental is no longer waiting for your confirmation.'),
+        { status: 404 },
+      );
+    }
+
+    const nextStatus = request.body.accepted ? 'Occupied' : 'Denied';
+    await connection.execute(
+      'UPDATE rents_completed SET rent_unit_status = ? WHERE rent_id = ?',
+      [nextStatus, Number(request.params.id)],
+    );
+    if (!request.body.accepted) {
+      const [counts] = await connection.execute(
+        "SELECT COUNT(CASE WHEN rent_unit_status = 'Occupied' THEN 1 END) AS occupied_count, COUNT(CASE WHEN rent_unit_status = 'On situation' THEN 1 END) AS maintenance_count FROM rents_completed AS completed JOIN rents_requests AS requests ON requests.req_id = completed.req_id WHERE requests.unit_id = (SELECT unit_id FROM rents_requests WHERE req_id = ?) AND completed.rent_id <> ?",
+        [Number(rows[0].req_id), Number(request.params.id)],
+      );
+      const unitStatus = Number(counts[0].occupied_count) > 0
+        ? 'occupied'
+        : Number(counts[0].maintenance_count) > 0
+          ? 'under maintenance'
+          : 'active';
+      await connection.execute(
+        'UPDATE units SET unit_status = ? WHERE unit_id = (SELECT unit_id FROM rents_requests WHERE req_id = ?)',
+        [unitStatus, Number(rows[0].req_id)],
+      );
+    }
+    await connection.commit();
+
+    let notificationQueued = null;
+    if (request.body.accepted) {
+      notificationQueued = false;
+      try {
+        if (!gmailAddress || !gmailAppPassword || !validEmail(rows[0].customer_email)) {
+          throw new Error('Requester email delivery is not configured.');
+        }
+        const transporter = nodemailer.createTransport({
+          service: 'gmail',
+          auth: { user: gmailAddress, pass: gmailAppPassword },
+        });
+        const rent = rows[0];
+        const customerName = [rent.customer_first_name, rent.customer_last_name]
+          .filter(Boolean)
+          .join(' ') || 'Customer';
+        const driverName = [rent.driver_first_name, rent.driver_last_name]
+          .filter(Boolean)
+          .join(' ') || 'Assigned driver';
+        const route = [rent.destination_from, rent.destination_to]
+          .filter(Boolean)
+          .join(' to ') || 'Unavailable';
+        const total = Number(rent.req_days) * Number(rent.req_rate);
+        const discountedTotal = total * (100 - Number(rent.rent_discount)) / 100;
+        sendEmailInBackground(transporter, {
+          from: `Van Rental System <${gmailAddress}>`,
+          to: rent.customer_email,
+          subject: `Rental receipt: ${rent.req_code}`,
+          text: [
+            'Your rental request has been approved by the assigned driver.',
+            '',
+            'RENTAL RECEIPT',
+            `Request: ${rent.req_code}`,
+            `Requested: ${rent.request_created_at}`,
+            `Approved: ${rent.rent_created_at}`,
+            `Customer: ${customerName}`,
+            `Unit: ${rent.unit_name} · ${rent.unit_code} · ${rent.unit_plate_number}`,
+            `Route: ${route}`,
+            `Rental period: ${rent.req_days} day(s)`,
+            `Passengers: ${rent.req_passenger_count}`,
+            `Rate per day: ${Number(rent.req_rate).toFixed(2)}`,
+            `Total: ${total.toFixed(2)}`,
+            `Discount: ${rent.rent_discount}%`,
+            `Amount tendered: ${Number(rent.rent_amount_tendered).toFixed(2)}`,
+            `Amount due after discount: ${discountedTotal.toFixed(2)}`,
+            `Change: ${Number(rent.rent_change).toFixed(2)}`,
+            `Notes: ${rent.rent_notes || 'None'}`,
+            '',
+            'DRIVER CONTACT',
+            `First name: ${rent.driver_first_name || 'Unavailable'}`,
+            `Last name: ${rent.driver_last_name || 'Unavailable'}`,
+            `Name: ${driverName}`,
+            `Email: ${rent.driver_email || 'Unavailable'}`,
+            `Contact: ${rent.driver_contact || 'Unavailable'}`,
+          ].join('\n'),
+        }, 'Rental receipt');
+        notificationQueued = true;
+      } catch (error) {
+        console.error(
+          'Rental receipt email could not be queued:',
+          error.code || error.name,
+          error.message,
+        );
+      }
+    }
+    response.json({ updated: true, notificationQueued });
   } catch (error) {
     await connection.rollback();
     next(error);
