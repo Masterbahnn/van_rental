@@ -15,6 +15,12 @@ class RentRequestDetailScreen extends StatelessWidget {
       request.destinationFrom ?? 'Unavailable',
       request.destinationTo ?? 'Unavailable',
     ].join(' to ');
+    final driverName = request.driverName?.trim().isNotEmpty == true
+        ? request.driverName!.trim()
+        : [request.driverFirstName, request.driverLastName]
+              .whereType<String>()
+              .where((name) => name.trim().isNotEmpty)
+              .join(' ');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Request details')),
@@ -123,16 +129,8 @@ class RentRequestDetailScreen extends StatelessWidget {
                     if (request.rentNotes?.isNotEmpty == true)
                       _DetailRow(label: 'Notes', value: request.rentNotes!),
                     _DetailRow(
-                      label: 'Driver first name',
-                      value: request.driverFirstName?.isNotEmpty == true
-                          ? request.driverFirstName!
-                          : 'Unavailable',
-                    ),
-                    _DetailRow(
-                      label: 'Driver last name',
-                      value: request.driverLastName?.isNotEmpty == true
-                          ? request.driverLastName!
-                          : 'Unavailable',
+                      label: 'Driver name',
+                      value: driverName.isNotEmpty ? driverName : 'Unavailable',
                     ),
                     _DetailRow(
                       label: 'Driver email',

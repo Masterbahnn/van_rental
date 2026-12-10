@@ -100,6 +100,10 @@ void main() {
 
     expect(find.textContaining('11:54 PM'), findsOneWidget);
     expect(find.textContaining('Requested:'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('completed-rent-date-sort')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('hides record date when it is unavailable', (tester) async {

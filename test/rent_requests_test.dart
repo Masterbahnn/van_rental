@@ -39,6 +39,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Requested:'), findsOneWidget);
+    expect(find.byKey(const ValueKey('my-request-date-sort')), findsOneWidget);
   });
 
   testWidgets('rental request completes while notification is pending', (

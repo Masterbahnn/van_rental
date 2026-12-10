@@ -8,6 +8,7 @@ import '../../services/app_errors.dart';
 import '../../services/rent_request_email.dart';
 import '../../services/rent_request_notification.dart';
 import '../../utils/date_time_format.dart';
+import '../../utils/date_sort.dart';
 
 class RentRequestsManagement extends StatefulWidget {
   final Future<List<RentRequestDetails>> Function()? loadRequests;
@@ -36,6 +37,7 @@ class RentRequestsManagementState extends State<RentRequestsManagement> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _statusFilter = 'All';
+  bool _newestFirst = true;
 
   @override
   void initState() {
@@ -79,14 +81,18 @@ class RentRequestsManagementState extends State<RentRequestsManagement> {
   }
 
   Widget _buildList(List<RentRequestDetails> requests) {
-    final filteredRequests = requests.where(_matchesFilters).toList();
+    final filteredRequests = sortByDate(
+      requests.where(_matchesFilters),
+      dateOf: (request) => request.createdAt,
+      newestFirst: _newestFirst,
+    );
 
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
-        itemCount: filteredRequests.isEmpty ? 3 : filteredRequests.length + 2,
+        itemCount: filteredRequests.isEmpty ? 4 : filteredRequests.length + 3,
         separatorBuilder: (context, index) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           if (index == 0) {
@@ -130,6 +136,22 @@ class RentRequestsManagementState extends State<RentRequestsManagement> {
               },
             );
           }
+          if (index == 2) {
+            return DropdownButtonFormField<bool>(
+              key: const ValueKey('rental-request-date-sort'),
+              initialValue: _newestFirst,
+              decoration: const InputDecoration(labelText: 'Sort by date'),
+              items: const [
+                DropdownMenuItem(value: true, child: Text('Newest first')),
+                DropdownMenuItem(value: false, child: Text('Oldest first')),
+              ],
+              onChanged: (newestFirst) {
+                if (newestFirst != null) {
+                  setState(() => _newestFirst = newestFirst);
+                }
+              },
+            );
+          }
           if (filteredRequests.isEmpty) {
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 48),
@@ -142,7 +164,7 @@ class RentRequestsManagementState extends State<RentRequestsManagement> {
             );
           }
 
-          final request = filteredRequests[index - 2];
+          final request = filteredRequests[index - 3];
           final driverName = request.driverName?.isNotEmpty == true
               ? request.driverName!
               : 'Unassigned';

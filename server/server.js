@@ -849,9 +849,7 @@ app.patch('/api/rent-completed/:id/driver-confirmation', async (request, respons
             `Notes: ${rent.rent_notes || 'None'}`,
             '',
             'DRIVER CONTACT',
-            `First name: ${rent.driver_first_name || 'Unavailable'}`,
-            `Last name: ${rent.driver_last_name || 'Unavailable'}`,
-            `Name: ${driverName}`,
+            `Driver name: ${driverName}`,
             `Email: ${rent.driver_email || 'Unavailable'}`,
             `Contact: ${rent.driver_contact || 'Unavailable'}`,
           ].join('\n'),
@@ -1212,12 +1210,19 @@ app.post('/api/rent-request-notifications', async (request, response, next) => {
   }
 });
 
-app.use((error, _request, response, _next) => {
+app.use((error, request, response, _next) => {
   console.error('API request failed:', error.code || error.name, error.message);
   const status = Number(error.status) || (error instanceof multer.MulterError ? 400 : 500);
   const diagnostic = String(error.code || error.name || 'INTERNAL_ERROR');
+  const approvalConstraintError =
+    request.path === '/api/rent-completed/decision' &&
+    error.code === 'ER_CHECK_CONSTRAINT_VIOLATED';
   response.status(status).json({
-    error: status >= 500 ? 'The server could not complete this request.' : error.message,
+    error: approvalConstraintError
+      ? "A rents_completed CHECK constraint rejected the approval. Verify that rent_unit_status allows 'Waiting Driver Confirmation'."
+      : status >= 500
+        ? 'The server could not complete this request.'
+        : error.message,
     ...(status >= 500
       ? {
           diagnostic: /^[A-Z0-9_]{1,64}$/.test(diagnostic)

@@ -96,6 +96,10 @@ void main() {
     await _pumpRequests(tester);
 
     expect(find.textContaining('Requested:'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('rental-request-date-sort')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('rental request search matches route text', (tester) async {

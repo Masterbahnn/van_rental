@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../database/rent_completed.dart';
 import '../../services/app_errors.dart';
 import '../../utils/date_time_format.dart';
+import '../../utils/date_sort.dart';
 import '../../utils/rent_status_confirmation.dart';
 
 class RentLogs extends StatefulWidget {
@@ -29,6 +30,7 @@ class RentLogsState extends State<RentLogs> {
   final Set<int> _updating = {};
   String _searchQuery = '';
   String _statusFilter = 'All';
+  bool _newestFirst = true;
 
   @override
   void initState() {
@@ -102,14 +104,18 @@ class RentLogsState extends State<RentLogs> {
   }
 
   Widget _buildList(List<RentCompletedDetails> rents) {
-    final filteredRents = rents.where(_matchesFilters).toList();
+    final filteredRents = sortByDate(
+      rents.where(_matchesFilters),
+      dateOf: (rent) => rent.createdAt,
+      newestFirst: _newestFirst,
+    );
 
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
-        itemCount: filteredRents.isEmpty ? 3 : filteredRents.length + 2,
+        itemCount: filteredRents.isEmpty ? 4 : filteredRents.length + 3,
         separatorBuilder: (context, index) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           if (index == 0) {
@@ -153,6 +159,22 @@ class RentLogsState extends State<RentLogs> {
               },
             );
           }
+          if (index == 2) {
+            return DropdownButtonFormField<bool>(
+              key: const ValueKey('completed-rent-date-sort'),
+              initialValue: _newestFirst,
+              decoration: const InputDecoration(labelText: 'Sort by rent date'),
+              items: const [
+                DropdownMenuItem(value: true, child: Text('Newest first')),
+                DropdownMenuItem(value: false, child: Text('Oldest first')),
+              ],
+              onChanged: (newestFirst) {
+                if (newestFirst != null) {
+                  setState(() => _newestFirst = newestFirst);
+                }
+              },
+            );
+          }
           if (filteredRents.isEmpty) {
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 48),
@@ -165,7 +187,7 @@ class RentLogsState extends State<RentLogs> {
             );
           }
 
-          final rent = filteredRents[index - 2];
+          final rent = filteredRents[index - 3];
           final driverName = rent.driverName.isEmpty
               ? 'Unassigned'
               : rent.driverName;
@@ -195,10 +217,6 @@ class RentLogsState extends State<RentLogs> {
                   Text(
                     'Driver: $driverName${driverRating == null ? '' : ' · Rating ${driverRating.toStringAsFixed(1)}/5'}',
                   ),
-                  if (rent.driverFirstName?.isNotEmpty == true)
-                    Text('Driver first name: ${rent.driverFirstName}'),
-                  if (rent.driverLastName?.isNotEmpty == true)
-                    Text('Driver last name: ${rent.driverLastName}'),
                   if (rent.driverEmail?.isNotEmpty == true)
                     Text('Driver email: ${rent.driverEmail}'),
                   if (rent.driverContact?.isNotEmpty == true)

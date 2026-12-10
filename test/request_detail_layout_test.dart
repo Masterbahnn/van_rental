@@ -122,10 +122,8 @@ void main() {
       );
 
       expect(find.text('Rental receipt'), findsOneWidget);
-      expect(find.text('Driver first name'), findsOneWidget);
-      expect(find.text('Alex'), findsOneWidget);
-      expect(find.text('Driver last name'), findsOneWidget);
-      expect(find.text('Driver'), findsNWidgets(2));
+      expect(find.text('Driver name'), findsOneWidget);
+      expect(find.text('Alex Driver'), findsOneWidget);
       expect(find.text('alex@example.com'), findsOneWidget);
       expect(find.text('1234567890'), findsOneWidget);
     },

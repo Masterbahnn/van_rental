@@ -78,13 +78,15 @@ permission to create that table and insert/delete rows. Signup generates
 numeric `account_code` values that fit a signed MySQL `MEDIUMINT`.
 
 Before deploying driver rental confirmations, update the existing
-`rents_completed` status check to allow the pending confirmation state. With
-the current constraint name, run this once against the MySQL database (if your
-constraint has another name, use that name in the `DROP CHECK` statement):
+`rents_completed` status check to allow the pending confirmation state. First
+inspect the current constraint name with `SHOW CREATE TABLE rents_completed;`.
+Do not only add a second check: MySQL enforces all checks on the table. Replace
+the old status check using its actual name. For example, if it is named
+`chk_unit_returned`:
 
 ```sql
 ALTER TABLE rents_completed
-  DROP CHECK chk_unit_returned_check;
+  DROP CHECK chk_unit_returned;
 
 ALTER TABLE rents_completed
   ADD CONSTRAINT chk_unit_returned_check CHECK (
@@ -97,6 +99,10 @@ ALTER TABLE rents_completed
     )
   );
 ```
+
+If `chk_unit_returned_check` already exists, inspect its definition and drop it
+before adding it again; ensure no older status check remains that rejects the
+new value.
 
 Rental approval now reserves the unit and sets the completed-rent status to
 `Waiting Driver Confirmation`. The assigned driver must accept or decline;
