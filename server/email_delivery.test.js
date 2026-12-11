@@ -1,7 +1,51 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
-const { sendEmailInBackground } = require('./email_delivery');
+const { sendEmail, sendEmailInBackground } = require('./email_delivery');
+
+test('email delivery resolves only after the provider confirms delivery', async () => {
+  let finishDelivery;
+  const sentLogs = [];
+  const transporter = {
+    sendMail: () =>
+      new Promise((resolve) => {
+        finishDelivery = resolve;
+      }),
+  };
+  const logger = {
+    info: (...args) => sentLogs.push(args),
+    error: () => assert.fail('successful delivery should not log an error'),
+  };
+
+  const delivery = sendEmail(transporter, {}, 'Test', logger);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(sentLogs, []);
+
+  finishDelivery({ messageId: 'message-id' });
+  assert.deepEqual(await delivery, { messageId: 'message-id' });
+  assert.deepEqual(sentLogs, [['Test email sent.']]);
+});
+
+test('email delivery rejects after logging provider failures', async () => {
+  const errorLogs = [];
+  const failure = Object.assign(new Error('SMTP unavailable'), {
+    code: 'ETIMEDOUT',
+  });
+  const transporter = {
+    sendMail: async () => {
+      throw failure;
+    },
+  };
+  const logger = {
+    info: () => assert.fail('failed delivery should not log success'),
+    error: (...args) => errorLogs.push(args),
+  };
+
+  await assert.rejects(sendEmail(transporter, {}, 'Test', logger), failure);
+  assert.deepEqual(errorLogs, [
+    ['Test email failed:', 'ETIMEDOUT', 'SMTP unavailable'],
+  ]);
+});
 
 test('email dispatch returns before delivery finishes', async () => {
   let finishDelivery;

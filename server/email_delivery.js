@@ -1,15 +1,24 @@
-function sendEmailInBackground(transporter, message, label, logger = console) {
-  void Promise.resolve()
+function sendEmail(transporter, message, label, logger = console) {
+  return Promise.resolve()
     .then(() => transporter.sendMail(message))
     .then(
-      () => logger.info(`${label} email sent.`),
-      (error) =>
+      (result) => {
+        logger.info(`${label} email sent.`);
+        return result;
+      },
+      (error) => {
         logger.error(
           `${label} email failed:`,
           error?.code || error?.name || 'UnknownError',
           error?.message || String(error),
-        ),
+        );
+        throw error;
+      },
     );
 }
 
-module.exports = { sendEmailInBackground };
+function sendEmailInBackground(transporter, message, label, logger = console) {
+  void sendEmail(transporter, message, label, logger).catch(() => {});
+}
+
+module.exports = { sendEmail, sendEmailInBackground };

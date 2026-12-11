@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'auth_page.dart';
 import 'database/account.dart';
+import 'forgot_password.dart';
 import 'navigator.dart';
 import 'services/app_background_controller.dart';
 import 'services/app_errors.dart';
@@ -199,6 +200,23 @@ class _LoginState extends State<Login> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Text('Login'),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            foregroundColor: Theme.of(context).colorScheme.onSurface,
+            textStyle: const TextStyle(
+              fontSize: 12,
+              decoration: TextDecoration.underline,
+            ),
+          ),
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (context) => const ForgotPassword()),
+            );
+          },
+          child: const Text('Forgot password?'),
         ),
         TextButton(
           style: TextButton.styleFrom(

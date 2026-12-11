@@ -10,7 +10,7 @@ const multer = require('multer');
 const { v2: cloudinary } = require('cloudinary');
 const nodemailer = require('nodemailer');
 const { generateAccountCode } = require('./account-code');
-const { sendEmailInBackground } = require('./email_delivery');
+const { sendEmail, sendEmailInBackground } = require('./email_delivery');
 
 const app = express();
 app.use(cors());
@@ -156,6 +156,26 @@ function validEmail(value) {
   return typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function passwordResetCodeHash(accountId, code) {
+  return crypto
+    .createHmac('sha256', jwtSecret)
+    .update(`${accountId}:${code}`)
+    .digest('hex');
+}
+
+function passwordResetCodeMatches(accountId, code, storedHash) {
+  const actual = Buffer.from(passwordResetCodeHash(accountId, code), 'hex');
+  const expected = Buffer.from(String(storedHash), 'hex');
+  return actual.length === expected.length &&
+    crypto.timingSafeEqual(actual, expected);
+}
+
+async function ensurePasswordResetTable() {
+  await pool.execute(
+    'CREATE TABLE IF NOT EXISTS account_password_reset_codes (account_id INT NOT NULL PRIMARY KEY, code_hash CHAR(64) NOT NULL, expires_at DATETIME NOT NULL, attempts TINYINT UNSIGNED NOT NULL DEFAULT 0)',
+  );
+}
+
 function pbkdf2Hash(password) {
   const salt = crypto.randomBytes(16);
   const key = crypto.pbkdf2Sync(password, salt, 120000, 32, 'sha256');
@@ -285,6 +305,199 @@ app.post('/api/auth/signup', async (request, response, next) => {
     }
   } catch (error) {
     next(error);
+  }
+});
+
+app.post('/api/auth/forgot-password', async (request, response, next) => {
+  try {
+    const { email } = request.body || {};
+    if (!validEmail(email)) {
+      return response.status(400).json({ error: 'Enter a valid email address.' });
+    }
+
+    await ensurePasswordResetTable();
+    const [rows] = await pool.execute(
+      'SELECT account_id, first_name FROM accounts WHERE account_email = ? LIMIT 1',
+      [email.trim()],
+    );
+    if (!rows[0]) {
+      return response.json({
+        sent: true,
+        message: 'If an account exists for that email, a reset code has been sent.',
+      });
+    }
+
+    const account = rows[0];
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = passwordResetCodeHash(account.account_id, code);
+    await pool.execute(
+      'INSERT INTO account_password_reset_codes (account_id, code_hash, expires_at, attempts) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE), 0) ON DUPLICATE KEY UPDATE code_hash = ?, expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE), attempts = 0',
+      [account.account_id, codeHash, codeHash],
+    );
+
+    if (!gmailAddress || !gmailAppPassword) {
+      await pool.execute(
+        'DELETE FROM account_password_reset_codes WHERE account_id = ? AND code_hash = ?',
+        [account.account_id, codeHash],
+      );
+      return response.status(503).json({
+        error: 'Password reset email is not configured on the server.',
+      });
+    }
+
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: gmailAddress, pass: gmailAppPassword },
+    });
+    try {
+      await sendEmail(transporter, {
+        from: `Van Rental System <${gmailAddress}>`,
+        to: email.trim(),
+        subject: 'Your Van Rental password reset code',
+        text: [
+          `Hello ${account.first_name || 'there'},`,
+          '',
+          `Your password reset code is ${code}.`,
+          'This code expires in 10 minutes. If you did not request a reset, you can ignore this email.',
+        ].join('\n'),
+      }, 'Password reset');
+    } catch (error) {
+      await pool.execute(
+        'DELETE FROM account_password_reset_codes WHERE account_id = ? AND code_hash = ?',
+        [account.account_id, codeHash],
+      );
+      return response.status(502).json({
+        error: 'The reset email could not be sent. Please try again later.',
+      });
+    }
+
+    response.json({
+      sent: true,
+      message: 'If an account exists for that email, a reset code has been sent.',
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/auth/verify-password-reset-code', async (request, response, next) => {
+  try {
+    const { email, code } = request.body || {};
+    if (!validEmail(email) || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+      return response.status(400).json({ error: 'Enter a valid email address and six-digit code.' });
+    }
+
+    await ensurePasswordResetTable();
+    const [accounts] = await pool.execute(
+      'SELECT account_id FROM accounts WHERE account_email = ? LIMIT 1',
+      [email.trim()],
+    );
+    if (!accounts[0]) return response.json({ valid: false });
+
+    const id = accounts[0].account_id;
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute(
+        'SELECT code_hash, attempts, (expires_at > UTC_TIMESTAMP()) AS not_expired FROM account_password_reset_codes WHERE account_id = ? FOR UPDATE',
+        [id],
+      );
+      const row = rows[0];
+      if (!row || Number(row.not_expired) !== 1 || Number(row.attempts) >= 5) {
+        await connection.execute(
+          'DELETE FROM account_password_reset_codes WHERE account_id = ?',
+          [id],
+        );
+        await connection.commit();
+        return response.json({ valid: false });
+      }
+
+      if (!passwordResetCodeMatches(id, code, row.code_hash)) {
+        if (Number(row.attempts) >= 4) {
+          await connection.execute(
+            'DELETE FROM account_password_reset_codes WHERE account_id = ?',
+            [id],
+          );
+        } else {
+          await connection.execute(
+            'UPDATE account_password_reset_codes SET attempts = attempts + 1 WHERE account_id = ?',
+            [id],
+          );
+        }
+        await connection.commit();
+        return response.json({ valid: false });
+      }
+
+      await connection.commit();
+      response.json({ valid: true });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/auth/reset-password', async (request, response, next) => {
+  const { email, code, newPassword } = request.body || {};
+  if (!validEmail(email) || typeof code !== 'string' || !/^\d{6}$/.test(code) ||
+      typeof newPassword !== 'string' ||
+      !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)[A-Za-z\d]{8,20}$/.test(newPassword)) {
+    return response.status(400).json({ error: 'Enter a valid email, reset code, and password.' });
+  }
+
+  let connection;
+  try {
+    await ensurePasswordResetTable();
+    const [accounts] = await pool.execute(
+      'SELECT account_id FROM accounts WHERE account_email = ? LIMIT 1',
+      [email.trim()],
+    );
+    if (!accounts[0]) return response.status(400).json({ error: 'The reset code is invalid or expired.' });
+
+    const id = accounts[0].account_id;
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      'SELECT code_hash, attempts, (expires_at > UTC_TIMESTAMP()) AS not_expired FROM account_password_reset_codes WHERE account_id = ? FOR UPDATE',
+      [id],
+    );
+    const row = rows[0];
+    if (!row || Number(row.not_expired) !== 1 || Number(row.attempts) >= 5 ||
+        !passwordResetCodeMatches(id, code, row.code_hash)) {
+      if (row && Number(row.not_expired) === 1 && Number(row.attempts) < 4) {
+        await connection.execute(
+          'UPDATE account_password_reset_codes SET attempts = attempts + 1 WHERE account_id = ?',
+          [id],
+        );
+      } else {
+        await connection.execute(
+          'DELETE FROM account_password_reset_codes WHERE account_id = ?',
+          [id],
+        );
+      }
+      await connection.commit();
+      return response.status(400).json({ error: 'The reset code is invalid or expired.' });
+    }
+
+    await connection.execute(
+      'UPDATE accounts SET account_password = ? WHERE account_id = ?',
+      [pbkdf2Hash(newPassword), id],
+    );
+    await connection.execute(
+      'DELETE FROM account_password_reset_codes WHERE account_id = ?',
+      [id],
+    );
+    await connection.commit();
+    response.json({ reset: true });
+  } catch (error) {
+    if (connection) await connection.rollback();
+    next(error);
+  } finally {
+    connection?.release();
   }
 });
 
@@ -1155,13 +1368,17 @@ app.post('/api/notifications', async (request, response, next) => {
       service: 'gmail',
       auth: { user: gmailAddress, pass: gmailAppPassword },
     });
-    sendEmailInBackground(transporter, {
-      from: `Van Rental System <${gmailAddress}>`,
-      to: recipient,
-      subject,
-      text: body,
-    }, 'Account notification');
-    response.status(202).json({ accepted: true });
+    try {
+      await sendEmail(transporter, {
+        from: `Van Rental System <${gmailAddress}>`,
+        to: recipient,
+        subject,
+        text: body,
+      }, 'Account notification');
+    } catch (_error) {
+      return response.status(502).json({ error: 'Email delivery failed. Please try again later.' });
+    }
+    response.json({ sent: true });
   } catch (error) {
     next(error);
   }
@@ -1197,14 +1414,18 @@ app.post('/api/rent-request-notifications', async (request, response, next) => {
       service: 'gmail',
       auth: { user: gmailAddress, pass: gmailAppPassword },
     });
-    sendEmailInBackground(transporter, {
-      from: `Van Rental System <${gmailAddress}>`,
-      to: recipients.join(','),
-      replyTo: requesterEmail,
-      subject,
-      text: body,
-    }, 'Rental request notification');
-    response.status(202).json({ accepted: true });
+    try {
+      await sendEmail(transporter, {
+        from: `Van Rental System <${gmailAddress}>`,
+        to: recipients.join(','),
+        replyTo: requesterEmail,
+        subject,
+        text: body,
+      }, 'Rental request notification');
+    } catch (_error) {
+      return response.status(502).json({ error: 'Email delivery failed. Please try again later.' });
+    }
+    response.json({ sent: true });
   } catch (error) {
     next(error);
   }

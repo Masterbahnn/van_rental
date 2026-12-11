@@ -32,6 +32,9 @@ app password in Flutter code, `--dart-define`, or Git.
 5. For email, set `GMAIL_ADDRESS` to the sender Gmail address and
    `GMAIL_APP_PASSWORD` to a Google **App Password** created for that account
    (not the normal Gmail password). The API keeps these credentials private.
+   Password reset codes expire after 10 minutes and allow up to five attempts;
+   password-reset and notification API calls report delivery failures instead
+   of accepting requests before SMTP has completed.
 6. Start the server from the repository root with `npm --prefix server start`.
    It listens on `PORT` (default `3000`). Railway provides `PORT` automatically.
 7. Start Flutter with the API URL:
@@ -73,9 +76,10 @@ plain-text account passwords are upgraded to PBKDF2 hashes on successful login;
 ensure `accounts.account_password` is at least `VARCHAR(100)` (prefer
 `VARCHAR(255)`) and `units.unit_picture_ref` can hold Cloudinary URLs (prefer
 `VARCHAR(512)` or `TEXT`). The API creates
-`account_login_email_notifications` on demand, so its MySQL user needs
-permission to create that table and insert/delete rows. Signup generates
-numeric `account_code` values that fit a signed MySQL `MEDIUMINT`.
+`account_login_email_notifications` and `account_password_reset_codes` on
+demand, so its MySQL user needs permission to create those tables and
+insert/update/delete rows. Signup generates numeric `account_code` values that
+fit a signed MySQL `MEDIUMINT`.
 
 Before deploying driver rental confirmations, update the existing
 `rents_completed` status check to allow the pending confirmation state. First
