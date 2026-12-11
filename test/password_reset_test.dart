@@ -24,6 +24,11 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: Login()));
     await tester.pumpAndSettle();
+    expect(find.text('Forgot password?'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Forgot password?')).dy,
+      lessThan(tester.getTopLeft(find.text('Login')).dy),
+    );
     await tester.tap(find.text('Forgot password?'));
     await tester.pumpAndSettle();
     expect(find.byType(ForgotPassword), findsOneWidget);

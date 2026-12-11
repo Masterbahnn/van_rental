@@ -190,7 +190,27 @@ class _LoginState extends State<Login> {
           textInputAction: TextInputAction.done,
           onFieldSubmitted: (_) => _submitLogin(),
         ),
-        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              textStyle: const TextStyle(
+                fontSize: 12,
+                decoration: TextDecoration.underline,
+              ),
+            ),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ForgotPassword()),
+              );
+            },
+            child: const Text('Forgot password?'),
+          ),
+        ),
+        const SizedBox(height: 8),
         AuthActionButton(
           onPressed: _signingIn ? null : _submitLogin,
           child: _signingIn
@@ -200,23 +220,6 @@ class _LoginState extends State<Login> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Text('Login'),
-        ),
-        TextButton(
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
-            textStyle: const TextStyle(
-              fontSize: 12,
-              decoration: TextDecoration.underline,
-            ),
-          ),
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const ForgotPassword()),
-            );
-          },
-          child: const Text('Forgot password?'),
         ),
         TextButton(
           style: TextButton.styleFrom(
