@@ -11,6 +11,7 @@ const { v2: cloudinary } = require('cloudinary');
 const nodemailer = require('nodemailer');
 const { generateAccountCode } = require('./account-code');
 const {
+  createGmailApiTransporter,
   createResendTransporter,
   sendEmail,
   sendEmailInBackground,
@@ -24,6 +25,15 @@ const port = Number(process.env.PORT || process.env.NOTIFICATION_PORT || 3000);
 const jwtSecret = process.env.API_JWT_SECRET;
 const gmailAddress = process.env.GMAIL_ADDRESS || '';
 const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '');
+const gmailOAuthClientId = process.env.GMAIL_OAUTH_CLIENT_ID || '';
+const gmailOAuthClientSecret = process.env.GMAIL_OAUTH_CLIENT_SECRET || '';
+const gmailOAuthRefreshToken = process.env.GMAIL_OAUTH_REFRESH_TOKEN || '';
+const hasGmailOAuthSettings = Boolean(
+  gmailOAuthClientId || gmailOAuthClientSecret || gmailOAuthRefreshToken,
+);
+const gmailOAuthConfigured = Boolean(
+  gmailOAuthClientId && gmailOAuthClientSecret && gmailOAuthRefreshToken,
+);
 const resendApiKey = process.env.RESEND_API_KEY || '';
 const emailFrom = process.env.EMAIL_FROM ||
   (gmailAddress ? `Van Rental System <${gmailAddress}>` : '');
@@ -164,17 +174,33 @@ function validEmail(value) {
 }
 
 function emailDeliveryConfigured() {
+  if (hasGmailOAuthSettings) {
+    return gmailOAuthConfigured && validEmail(gmailAddress);
+  }
   return resendApiKey
     ? Boolean(process.env.EMAIL_FROM)
     : Boolean(gmailAddress && gmailAppPassword);
 }
 
+let emailTransporter;
+
 function createEmailTransporter() {
-  if (resendApiKey) return createResendTransporter(resendApiKey);
-  return nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: gmailAddress, pass: gmailAppPassword },
-  });
+  if (emailTransporter) return emailTransporter;
+  if (gmailOAuthConfigured) {
+    emailTransporter = createGmailApiTransporter({
+      clientId: gmailOAuthClientId,
+      clientSecret: gmailOAuthClientSecret,
+      refreshToken: gmailOAuthRefreshToken,
+    });
+  } else if (resendApiKey) {
+    emailTransporter = createResendTransporter(resendApiKey);
+  } else {
+    emailTransporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: gmailAddress, pass: gmailAppPassword },
+    });
+  }
+  return emailTransporter;
 }
 
 function emailDeliveryDiagnostic(error) {

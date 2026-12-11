@@ -46,6 +46,124 @@ function createResendTransporter(apiKey, fetchFn = fetch) {
   };
 }
 
+function createGmailApiTransporter({
+  clientId,
+  clientSecret,
+  refreshToken,
+  fetchFn = fetch,
+}) {
+  let cachedAccessToken = '';
+  let accessTokenExpiresAt = 0;
+
+  async function getAccessToken() {
+    if (cachedAccessToken && Date.now() < accessTokenExpiresAt - 60_000) {
+      return cachedAccessToken;
+    }
+
+    const response = await fetchFn('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        refresh_token: refreshToken,
+        grant_type: 'refresh_token',
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    let result;
+    try {
+      result = await response.json();
+    } catch (_error) {
+      result = null;
+    }
+    if (!response.ok || typeof result?.access_token !== 'string') {
+      throw Object.assign(
+        new Error(
+          result?.error_description ||
+            result?.error?.message ||
+            result?.error ||
+            `Google OAuth returned HTTP ${response.status}.`,
+        ),
+        { code: `GOOGLE_OAUTH_HTTP_${response.status}` },
+      );
+    }
+
+    cachedAccessToken = result.access_token;
+    accessTokenExpiresAt =
+      Date.now() + Math.max(0, Number(result.expires_in) || 3600) * 1000;
+    return cachedAccessToken;
+  }
+
+  return {
+    async sendMail(message) {
+      const recipients = Array.isArray(message.to)
+        ? message.to
+        : String(message.to || '')
+            .split(',')
+            .map((recipient) => recipient.trim())
+            .filter(Boolean);
+      const from = String(message.from || '');
+      const replyTo = message.replyTo
+        ? String(message.replyTo)
+        : '';
+      if (/[\r\n]/.test(from) || /[\r\n]/.test(replyTo) ||
+          recipients.some((recipient) => /[\r\n]/.test(recipient))) {
+        throw Object.assign(new Error('Invalid email header.'), {
+          code: 'INVALID_EMAIL_HEADER',
+        });
+      }
+
+      const body = Buffer.from(String(message.text || ''), 'utf8')
+        .toString('base64')
+        .match(/.{1,76}/g)
+        ?.join('\r\n') || '';
+      const headers = [
+        `From: ${from}`,
+        `To: ${recipients.join(', ')}`,
+        `Subject: =?UTF-8?B?${Buffer.from(String(message.subject || ''), 'utf8').toString('base64')}?=`,
+        ...(replyTo ? [`Reply-To: ${replyTo}`] : []),
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: base64',
+      ];
+      const raw = Buffer.from(
+        `${headers.join('\r\n')}\r\n\r\n${body}\r\n`,
+        'utf8',
+      ).toString('base64url');
+      const accessToken = await getAccessToken();
+      const response = await fetchFn(
+        'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ raw }),
+          signal: AbortSignal.timeout(15000),
+        },
+      );
+      let result;
+      try {
+        result = await response.json();
+      } catch (_error) {
+        result = null;
+      }
+      if (!response.ok) {
+        throw Object.assign(
+          new Error(
+            result?.error?.message ||
+              `Gmail API returned HTTP ${response.status}.`,
+          ),
+          { code: `GMAIL_API_HTTP_${response.status}` },
+        );
+      }
+      return result;
+    },
+  };
+}
+
 function sendEmail(transporter, message, label, logger = console) {
   return Promise.resolve()
     .then(() => transporter.sendMail(message))
@@ -70,6 +188,7 @@ function sendEmailInBackground(transporter, message, label, logger = console) {
 }
 
 module.exports = {
+  createGmailApiTransporter,
   createResendTransporter,
   sendEmail,
   sendEmailInBackground,
