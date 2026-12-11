@@ -1,7 +1,72 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
-const { sendEmail, sendEmailInBackground } = require('./email_delivery');
+const {
+  createResendTransporter,
+  sendEmail,
+  sendEmailInBackground,
+} = require('./email_delivery');
+
+test('Resend transporter sends supported email fields through HTTPS', async () => {
+  let requestUrl;
+  let requestOptions;
+  const transporter = createResendTransporter(
+    'test-api-key',
+    async (url, options) => {
+      requestUrl = url;
+      requestOptions = options;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'email-id' }),
+      };
+    },
+  );
+
+  const result = await transporter.sendMail({
+    from: 'Van Rental <mail@example.com>',
+    to: 'one@example.com,two@example.com',
+    replyTo: 'reply@example.com',
+    subject: 'Reset your password',
+    text: 'Your code is 123456.',
+  });
+
+  assert.equal(requestUrl, 'https://api.resend.com/emails');
+  assert.equal(requestOptions.method, 'POST');
+  assert.equal(requestOptions.headers.Authorization, 'Bearer test-api-key');
+  assert.deepEqual(JSON.parse(requestOptions.body), {
+    from: 'Van Rental <mail@example.com>',
+    to: ['one@example.com', 'two@example.com'],
+    subject: 'Reset your password',
+    text: 'Your code is 123456.',
+    reply_to: 'reply@example.com',
+  });
+  assert.deepEqual(result, { id: 'email-id' });
+});
+
+test('Resend transporter reports API errors as delivery failures', async () => {
+  const transporter = createResendTransporter(
+    'test-api-key',
+    async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ message: 'Sender domain is not verified.' }),
+    }),
+  );
+
+  await assert.rejects(
+    transporter.sendMail({
+      from: 'mail@example.com',
+      to: 'user@example.com',
+      subject: 'Test',
+      text: 'Test email',
+    }),
+    {
+      code: 'RESEND_HTTP_422',
+      message: 'Sender domain is not verified.',
+    },
+  );
+});
 
 test('email delivery resolves only after the provider confirms delivery', async () => {
   let finishDelivery;

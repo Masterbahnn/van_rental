@@ -29,12 +29,15 @@ app password in Flutter code, `--dart-define`, or Git.
    `CLOUDINARY_API_SECRET`. Keep the default `CLOUDINARY_FOLDER` or change it
    to your preferred folder. Unit pictures are uploaded by the API and saved
    as secure Cloudinary URLs.
-5. For email, set `GMAIL_ADDRESS` to the sender Gmail address and
-   `GMAIL_APP_PASSWORD` to a Google **App Password** created for that account
-   (not the normal Gmail password). The API keeps these credentials private.
-   Password reset codes expire after 10 minutes and allow up to five attempts;
-   password-reset and notification API calls report delivery failures instead
-   of accepting requests before SMTP has completed.
+5. For email on Railway Trial, Hobby, or Free plans, use Resend's HTTPS API:
+   set `RESEND_API_KEY` and `EMAIL_FROM` to a sender address on a verified
+   Resend domain. Railway disables SMTP on these plans. For local development
+   or Railway Pro, you can instead set `GMAIL_ADDRESS` and
+   `GMAIL_APP_PASSWORD` to a Gmail address and its Google **App Password**.
+   The API keeps these credentials private. Password reset codes expire after
+   10 minutes and allow up to five attempts; password-reset and notification
+   API calls report delivery failures instead of accepting requests before the
+   provider has completed delivery.
 6. Start the server from the repository root with `npm --prefix server start`.
    It listens on `PORT` (default `3000`). Railway provides `PORT` automatically.
 7. Start Flutter with the API URL:
@@ -58,9 +61,11 @@ browser session. API sign-in tokens expire after 24 hours.
 Deploy `server/` as a Node service in the same Railway project and environment
 as the MySQL service, with `npm start` and `server/` as its root directory. In
 that API service's Railway Variables, add `API_JWT_SECRET`, the three
-Cloudinary values, and `GMAIL_ADDRESS` / `GMAIL_APP_PASSWORD`. For a database
-using a private or self-signed certificate, set `MYSQL_SSL=true` and
-`MYSQL_SSL_CA` to the PEM-encoded CA certificate.
+Cloudinary values, and email variables. Use `RESEND_API_KEY` and `EMAIL_FROM`
+for Trial/Hobby/Free plans; `EMAIL_FROM` must use a verified Resend sender
+domain. Gmail SMTP variables are supported only on Railway Pro and above.
+For a database using a private or self-signed certificate, set
+`MYSQL_SSL=true` and `MYSQL_SSL_CA` to the PEM-encoded CA certificate.
 Reference the MySQL service's
 private variables for `MYSQLHOST`, `MYSQLPORT`, `MYSQLUSER`, `MYSQLPASSWORD`,
 and `MYSQLDATABASE` (Railway's variable editor supports references such as

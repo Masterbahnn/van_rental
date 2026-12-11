@@ -10,7 +10,11 @@ const multer = require('multer');
 const { v2: cloudinary } = require('cloudinary');
 const nodemailer = require('nodemailer');
 const { generateAccountCode } = require('./account-code');
-const { sendEmail, sendEmailInBackground } = require('./email_delivery');
+const {
+  createResendTransporter,
+  sendEmail,
+  sendEmailInBackground,
+} = require('./email_delivery');
 
 const app = express();
 app.use(cors());
@@ -20,6 +24,9 @@ const port = Number(process.env.PORT || process.env.NOTIFICATION_PORT || 3000);
 const jwtSecret = process.env.API_JWT_SECRET;
 const gmailAddress = process.env.GMAIL_ADDRESS || '';
 const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '');
+const resendApiKey = process.env.RESEND_API_KEY || '';
+const emailFrom = process.env.EMAIL_FROM ||
+  (gmailAddress ? `Van Rental System <${gmailAddress}>` : '');
 const imageUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -154,6 +161,27 @@ function accountId(request) {
 
 function validEmail(value) {
   return typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function emailDeliveryConfigured() {
+  return resendApiKey
+    ? Boolean(process.env.EMAIL_FROM)
+    : Boolean(gmailAddress && gmailAppPassword);
+}
+
+function createEmailTransporter() {
+  if (resendApiKey) return createResendTransporter(resendApiKey);
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: gmailAddress, pass: gmailAppPassword },
+  });
+}
+
+function emailDeliveryDiagnostic(error) {
+  const diagnostic = String(error?.code || error?.name || 'EMAIL_DELIVERY_FAILED');
+  return /^[A-Z0-9_]{1,64}$/.test(diagnostic)
+    ? diagnostic
+    : 'EMAIL_DELIVERY_FAILED';
 }
 
 function passwordResetCodeHash(accountId, code) {
@@ -335,7 +363,7 @@ app.post('/api/auth/forgot-password', async (request, response, next) => {
       [account.account_id, codeHash, codeHash],
     );
 
-    if (!gmailAddress || !gmailAppPassword) {
+    if (!emailDeliveryConfigured()) {
       await pool.execute(
         'DELETE FROM account_password_reset_codes WHERE account_id = ? AND code_hash = ?',
         [account.account_id, codeHash],
@@ -345,13 +373,10 @@ app.post('/api/auth/forgot-password', async (request, response, next) => {
       });
     }
 
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: gmailAddress, pass: gmailAppPassword },
-    });
+    const transporter = createEmailTransporter();
     try {
       await sendEmail(transporter, {
-        from: `Van Rental System <${gmailAddress}>`,
+        from: emailFrom,
         to: email.trim(),
         subject: 'Your Van Rental password reset code',
         text: [
@@ -368,6 +393,7 @@ app.post('/api/auth/forgot-password', async (request, response, next) => {
       );
       return response.status(502).json({
         error: 'The reset email could not be sent. Please try again later.',
+        diagnostic: emailDeliveryDiagnostic(error),
       });
     }
 
@@ -1018,13 +1044,10 @@ app.patch('/api/rent-completed/:id/driver-confirmation', async (request, respons
     if (request.body.accepted) {
       notificationQueued = false;
       try {
-        if (!gmailAddress || !gmailAppPassword || !validEmail(rows[0].customer_email)) {
+        if (!emailDeliveryConfigured() || !validEmail(rows[0].customer_email)) {
           throw new Error('Requester email delivery is not configured.');
         }
-        const transporter = nodemailer.createTransport({
-          service: 'gmail',
-          auth: { user: gmailAddress, pass: gmailAppPassword },
-        });
+        const transporter = createEmailTransporter();
         const rent = rows[0];
         const customerName = [rent.customer_first_name, rent.customer_last_name]
           .filter(Boolean)
@@ -1038,7 +1061,7 @@ app.patch('/api/rent-completed/:id/driver-confirmation', async (request, respons
         const total = Number(rent.req_days) * Number(rent.req_rate);
         const discountedTotal = total * (100 - Number(rent.rent_discount)) / 100;
         sendEmailInBackground(transporter, {
-          from: `Van Rental System <${gmailAddress}>`,
+          from: emailFrom,
           to: rent.customer_email,
           subject: `Rental receipt: ${rent.req_code}`,
           text: [
@@ -1144,8 +1167,8 @@ app.patch('/api/rent-completed/:id/status', async (request, response, next) => {
     ) {
       notificationQueued = false;
       try {
-        if (!gmailAddress || !gmailAppPassword) {
-          throw new Error('Gmail notification sender is not configured.');
+        if (!emailDeliveryConfigured()) {
+          throw new Error('Email notification sender is not configured.');
         }
         const [managementRows] = await pool.execute(
           "SELECT DISTINCT account_email FROM accounts WHERE account_type IN ('manager', 'admin') AND account_email IS NOT NULL AND TRIM(account_email) <> ''",
@@ -1160,10 +1183,7 @@ app.patch('/api/rent-completed/:id/status', async (request, response, next) => {
         if (!recipients.length) {
           throw new Error('No manager or admin email addresses are configured.');
         }
-        const transporter = nodemailer.createTransport({
-          service: 'gmail',
-          auth: { user: gmailAddress, pass: gmailAppPassword },
-        });
+        const transporter = createEmailTransporter();
         const driverName = [
           rows[0].driver_first_name,
           rows[0].driver_last_name,
@@ -1179,7 +1199,7 @@ app.patch('/api/rent-completed/:id/status', async (request, response, next) => {
           .join(' · ');
         const isReturn = status === 'Returned';
         sendEmailInBackground(transporter, {
-          from: `Van Rental System <${gmailAddress}>`,
+          from: emailFrom,
           to: recipients.join(','),
           subject: isReturn
             ? `Unit returned: ${rows[0].unit_code}`
@@ -1349,8 +1369,8 @@ app.delete('/api/experience-ratings/:id', requireRole('manager', 'admin'), async
 });
 
 app.post('/api/notifications', async (request, response, next) => {
-  if (!gmailAddress || !gmailAppPassword) {
-    return response.status(503).json({ error: 'Gmail sender credentials are not configured on the server.' });
+  if (!emailDeliveryConfigured()) {
+    return response.status(503).json({ error: 'Email sender credentials are not configured on the server.' });
   }
   const { recipient, subject, body } = request.body || {};
   if (!validEmail(recipient) || typeof subject !== 'string' ||
@@ -1364,19 +1384,19 @@ app.post('/api/notifications', async (request, response, next) => {
         !['manager', 'admin'].includes(request.auth.role)) {
       return response.status(403).json({ error: 'You may only email your account or contact someone as management.' });
     }
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: gmailAddress, pass: gmailAppPassword },
-    });
+    const transporter = createEmailTransporter();
     try {
       await sendEmail(transporter, {
-        from: `Van Rental System <${gmailAddress}>`,
+        from: emailFrom,
         to: recipient,
         subject,
         text: body,
       }, 'Account notification');
-    } catch (_error) {
-      return response.status(502).json({ error: 'Email delivery failed. Please try again later.' });
+    } catch (error) {
+      return response.status(502).json({
+        error: 'Email delivery failed. Please try again later.',
+        diagnostic: emailDeliveryDiagnostic(error),
+      });
     }
     response.json({ sent: true });
   } catch (error) {
@@ -1385,8 +1405,8 @@ app.post('/api/notifications', async (request, response, next) => {
 });
 
 app.post('/api/rent-request-notifications', async (request, response, next) => {
-  if (!gmailAddress || !gmailAppPassword) {
-    return response.status(503).json({ error: 'Gmail sender credentials are not configured on the server.' });
+  if (!emailDeliveryConfigured()) {
+    return response.status(503).json({ error: 'Email sender credentials are not configured on the server.' });
   }
   const { recipients, requesterEmail, subject, body } = request.body || {};
   if (!Array.isArray(recipients) || !recipients.length ||
@@ -1410,20 +1430,20 @@ app.post('/api/rent-request-notifications', async (request, response, next) => {
     if (!recipients.every((recipient) => allowedRecipients.has(recipient.toLowerCase()))) {
       return response.status(403).json({ error: 'Rental notifications may only be sent to management.' });
     }
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user: gmailAddress, pass: gmailAppPassword },
-    });
+    const transporter = createEmailTransporter();
     try {
       await sendEmail(transporter, {
-        from: `Van Rental System <${gmailAddress}>`,
+        from: emailFrom,
         to: recipients.join(','),
         replyTo: requesterEmail,
         subject,
         text: body,
       }, 'Rental request notification');
-    } catch (_error) {
-      return response.status(502).json({ error: 'Email delivery failed. Please try again later.' });
+    } catch (error) {
+      return response.status(502).json({
+        error: 'Email delivery failed. Please try again later.',
+        diagnostic: emailDeliveryDiagnostic(error),
+      });
     }
     response.json({ sent: true });
   } catch (error) {
